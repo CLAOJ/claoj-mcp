@@ -85,7 +85,7 @@ Two things worth knowing before you go further:
 ## 2. Download the program
 
 Take the release for your system from
-<https://github.com/CLAOJ/OJ-v2/releases>. Each release has five builds and
+<https://github.com/CLAOJ/claoj-mcp/releases>. Each release has five builds and
 a `SHA256SUMS` file:
 
 | File | For |
@@ -707,6 +707,7 @@ More things worth knowing:
 If you would rather build it yourself (Go 1.25+):
 
 ```bash
+git clone https://github.com/CLAOJ/claoj-mcp
 cd claoj-mcp
 go build -trimpath -o claoj-mcp .   # and: go vet ./... && go test ./...
 ```
@@ -714,7 +715,7 @@ go build -trimpath -o claoj-mcp .   # and: go vet ./... && go test ./...
 It reads the three settings from the environment and waits on `stdin`, so a client
 starts it, not a person; `openapi.yaml` in this folder is the copy carried inside
 the binary, from
-[`docs/openapi/openapi.yaml`](../docs/openapi/openapi.yaml).
+[`docs/openapi/openapi.yaml`](https://github.com/CLAOJ/OJ-v2/blob/main/docs/openapi/openapi.yaml) in CLAOJ/OJ-v2.
 
 ## 12. Generating tests
 

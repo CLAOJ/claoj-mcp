@@ -1,0 +1,109 @@
+name: ci
+
+# Runs vet and tests on every change, and cuts a release on a v* tag.
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Every job only reads the repository. The release job below asks for
+# contents: write and nothing more, and only for its own job.
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: vet and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+      - name: go vet
+        run: go vet ./...
+      - name: go test
+        run: go test ./...
+      # Only a warning: CLAOJ may change its API at any time.
+      - name: Compare the API description with CLAOJ/OJ-v2
+        if: runner.os == 'Linux'
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/CLAOJ/OJ-v2/main/docs/openapi/openapi.yaml -o /tmp/openapi.yaml &&
+            cmp /tmp/openapi.yaml openapi.yaml ||
+            echo "::warning file=openapi.yaml::openapi.yaml differs from docs/openapi/openapi.yaml in CLAOJ/OJ-v2 (or could not be compared)"
+
+  release:
+    name: release
+    needs: test
+    # Only a v* tag is released, and only after the tests passed.
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      # The tag decides the file names, so it must name the version the server
+      # reports. Fail before anything is built.
+      - name: Check the tag against the server version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          version="${TAG#v}"
+          if [ -z "$version" ]; then
+            echo "tag $TAG does not carry a version" >&2
+            exit 1
+          fi
+          code=$(sed -n 's/.*serverVersion *= *"\([^"]*\)".*/\1/p' tools_general.go | head -n 1)
+          if [ "$code" != "$version" ]; then
+            echo "tag $TAG names version $version, but tools_general.go has serverVersion \"$code\"" >&2
+            exit 1
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          set -eu
+          mkdir -p dist
+          # windows amd64, the two macs and the two linuxes. No cgo, no build
+          # cache differences, and the same source path in every binary.
+          for target in windows/amd64 darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+            os=${target%/*}
+            arch=${target#*/}
+            name="claoj-mcp_${VERSION}_${os}_${arch}"
+            [ "$os" = "windows" ] && name="$name.exe"
+            CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath -o "dist/$name" .
+            echo "built dist/$name"
+          done
+
+      - name: SHA256SUMS
+        working-directory: dist
+        run: |
+          set -eu
+          # Run inside dist so the paths in the file are plain file names.
+          sha256sum claoj-mcp_* > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -eu
+          notes="claoj-mcp ${TAG#v} — the CLAOJ MCP server. Five static binaries and their SHA256SUMS. Setup: README.md."
+          gh release create "$TAG" dist/* --title "$TAG" --notes "$notes"

@@ -1,4 +1,4 @@
-module github.com/CLAOJ/OJ-v2/claoj-mcp
+module github.com/CLAOJ/claoj-mcp
 
 go 1.25.0
 

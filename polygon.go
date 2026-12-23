@@ -4,7 +4,7 @@ package main
 // is written by other people, so every entry is checked before one byte is
 // written and every path stays inside the package. A silently wrong test set is
 // the worst outcome: doubt is an error or a note, never a guess. See
-// '## import_polygon' in docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
+// '## import_polygon' in CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
 
 import (
 	"archive/zip"

@@ -4,7 +4,7 @@ package main
 // solutions on this computer, with the setter's own rights. A program is run
 // only after a valid confirm code, its output is bounded, and every stop kills
 // the whole process tree, so a looping generator cannot outlive a call. See
-// docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
+// CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
 
 import (
 	"bytes"

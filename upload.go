@@ -4,7 +4,7 @@ package main
 // problem. Losing data or reporting a false success is the worst outcome here,
 // so nothing is deleted before a backup exists, nothing is retried, and every
 // answer says what is on the site now. See the '### Test tools' section of
-// docs/superpowers/specs/2026-12-22-claoj-mcp-design.md.
+// CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-design.md.
 
 import (
 	"bytes"

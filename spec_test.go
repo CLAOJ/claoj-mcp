@@ -2,9 +2,6 @@ package main
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -12,37 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 )
-
-const specCopyCommand = "cp ../docs/openapi/openapi.yaml openapi.yaml"
-
-func TestSpecCopyIsCurrent(t *testing.T) {
-	original, err := os.ReadFile(filepath.Join("..", "docs", "openapi", "openapi.yaml"))
-	require.NoError(t, err, "the description the copy comes from")
-	if sameIgnoringCRLF(bundledSpec, original) {
-		return
-	}
-	t.Fatalf("claoj-mcp/openapi.yaml is not the copy of docs/openapi/openapi.yaml; refresh it with:\n\t%s\n%s", specCopyCommand, firstDifference(bundledSpec, original))
-}
-
-func sameIgnoringCRLF(a, b []byte) bool {
-	return string(stripCRLFLines(a)) == string(stripCRLFLines(b))
-}
-
-func stripCRLFLines(raw []byte) []byte {
-	return []byte(strings.ReplaceAll(string(raw), "\r\n", "\n"))
-}
-
-// firstDifference names the first line that differs, so the failure is usable.
-func firstDifference(embedded, original []byte) string {
-	want := strings.Split(string(stripCRLFLines(original)), "\n")
-	got := strings.Split(string(stripCRLFLines(embedded)), "\n")
-	for i := 0; i < len(want) && i < len(got); i++ {
-		if want[i] != got[i] {
-			return "first difference on line " + strconv.Itoa(i+1) + ":\n\tcopy:     " + got[i] + "\n\toriginal: " + want[i]
-		}
-	}
-	return "the two files have a different number of lines (copy: " + strconv.Itoa(len(got)) + ", original: " + strconv.Itoa(len(want)) + ")"
-}
 
 func TestCatalogSearchFindsTheActionYouMean(t *testing.T) {
 	catalog := loadBundledCatalog(t)

@@ -6,7 +6,7 @@ package main
 // solution is reported as matching only when the verdict CLAOJ has is the one
 // that was expected, and IE, AB and an unreadable answer are never a match. See
 // the '### Test tools' section of
-// docs/superpowers/specs/2026-12-22-claoj-mcp-design.md.
+// CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-design.md.
 
 import (
 	"context"

@@ -2,7 +2,7 @@ package main
 
 // Test folder format and packing: reads <folder>/tests.json and builds one zip
 // per subtask in memory, ready for the chunked upload (see the '### Test tools'
-// section of docs/superpowers/specs/2026-12-22-claoj-mcp-design.md).
+// section of CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-design.md).
 
 import (
 	"archive/zip"

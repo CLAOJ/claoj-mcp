@@ -12,9 +12,8 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// bundledSpec is the copy of docs/openapi/openapi.yaml the server carries, since
-// Go cannot embed from outside the module. spec_test.go fails when the copy and
-// the original differ.
+// bundledSpec is the copy of docs/openapi/openapi.yaml in CLAOJ/OJ-v2 the server
+// carries. The checks on GitHub warn when the original has changed.
 //
 //go:embed openapi.yaml
 var bundledSpec []byte

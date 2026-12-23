@@ -7,7 +7,7 @@ package main
 // involved, and only a valid code lets programs run. Doubt is an error, never a
 // guess, and a failure leaves no output folder behind. The recipe itself, its
 // checks and its fingerprint are in recipe.go. See the '## generate_tests'
-// section of docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
+// section of CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
 
 import (
 	"bytes"

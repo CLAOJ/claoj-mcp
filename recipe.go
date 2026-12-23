@@ -4,7 +4,7 @@ package main
 // every path in it is resolved inside the recipe folder, every program a test
 // names is found, every hand file is there, and the tests fit in one call. A
 // caller that builds a Recipe in memory (an import) runs prepare itself. See the
-// '## generate_tests' section of docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
+// '## generate_tests' section of CLAOJ/OJ-v2 docs/superpowers/specs/2026-12-22-claoj-mcp-generate-polygon-design.md.
 
 import (
 	"bytes"
