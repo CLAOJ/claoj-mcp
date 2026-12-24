@@ -120,12 +120,15 @@ tags:
 - name: Language-Limits
   description: Per-language source/size limits.
 - name: Languages
+- name: Lessons
+  description: The guided learning path (public).
 - name: Markdown
   description: Markdown helper uploads.
 - name: Media
 - name: Metrics
   description: Prometheus exposition endpoint.
 - name: Name-Styles
+- name: Site-Theme
 - name: Navigation
 - name: Notifications
   description: In-app notification list, read state and per-user preferences.
@@ -9547,6 +9550,287 @@ paths:
         CSRFToken: []
       - AccessTokenCookie: []
         CSRFToken: []
+  /api/admin/problems/import-polygon:
+    post:
+      tags:
+      - Editor-Problems
+      summary: Create a hidden problem from an uploaded Polygon package
+      operationId: adminPolygonImport
+      description: 'Makes the whole problem (tests, subtasks, checker or interactor, limits, statement) or nothing. The caller becomes its author. The slices are removed after a successful create. Permission: judge.add_problem, plus judge.edit_own_problem or judge.edit_all_problem.'
+      x-required-permission:
+      - judge.add_problem
+      - judge.edit_own_problem
+      - judge.edit_all_problem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - upload_id
+              - chunks
+              - code
+              - name
+              - points
+              - allowed_lang_ids
+              properties:
+                upload_id:
+                  type: string
+                  description: Chunked upload ID, exactly 32 lowercase hex characters.
+                chunks:
+                  type: integer
+                  description: Number of slices sent, 1..128.
+                code:
+                  type: string
+                  description: At most 32 letters, digits or _, starting with a letter or digit.
+                name:
+                  type: string
+                  description: At most 100 characters.
+                points:
+                  type: number
+                  description: Above 0.
+                group_id:
+                  type: integer
+                allowed_lang_ids:
+                  type: array
+                  description: At least one language ID.
+                  items:
+                    type: integer
+      responses:
+        '200':
+          description: Problem created.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  problem:
+                    type: object
+                    properties:
+                      code:
+                        type: string
+        '400':
+          description: The package is refused, or upload_missing, bad_code, no_language or bad_options.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolygonImportError'
+        '409':
+          description: code_taken, or files_exist when an earlier problem left files or comments for the code.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolygonImportError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 'busy: two packages are being read already. Try again in a minute.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolygonImportError'
+      security:
+      - BearerToken: []
+        CSRFToken: []
+      - AccessTokenCookie: []
+        CSRFToken: []
+  /api/admin/problems/import-polygon/chunk:
+    post:
+      tags:
+      - Editor-Problems
+      summary: Upload one slice of a Polygon package
+      operationId: adminPolygonChunk
+      description: 'The slices belong to the caller. Uploads older than a day are cleaned up on every request. Permission: judge.add_problem, plus judge.edit_own_problem or judge.edit_all_problem.'
+      x-required-permission:
+      - judge.add_problem
+      - judge.edit_own_problem
+      - judge.edit_all_problem
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - upload_id
+              - index
+              - chunk
+              properties:
+                upload_id:
+                  type: string
+                  description: Chunked upload ID, exactly 32 lowercase hex characters.
+                index:
+                  type: string
+                  description: Zero-based slice index, 0..127 (sent as form text).
+                chunk:
+                  type: string
+                  format: binary
+                  description: Slice of the zip, max 8 MiB.
+      responses:
+        '200':
+          description: Slice stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: integer
+                    description: The stored slice index.
+        '400':
+          description: Invalid upload_id/index, or chunk missing or larger than 8 MiB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - BearerToken: []
+        CSRFToken: []
+      - AccessTokenCookie: []
+        CSRFToken: []
+  /api/admin/problems/import-polygon/preview:
+    post:
+      tags:
+      - Editor-Problems
+      summary: Preview an uploaded Polygon package
+      operationId: adminPolygonPreview
+      description: 'Reads the package and changes nothing. Permission: judge.add_problem, plus judge.edit_own_problem or judge.edit_all_problem.'
+      x-required-permission:
+      - judge.add_problem
+      - judge.edit_own_problem
+      - judge.edit_all_problem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - upload_id
+              - chunks
+              properties:
+                upload_id:
+                  type: string
+                  description: Chunked upload ID, exactly 32 lowercase hex characters.
+                chunks:
+                  type: integer
+                  description: Number of slices sent, 1..128.
+      responses:
+        '200':
+          description: What an import would make.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  short_name:
+                    type: string
+                  name:
+                    type: string
+                  time_limit:
+                    type: number
+                    description: Seconds.
+                  memory_limit:
+                    type: integer
+                    description: KB.
+                  tests:
+                    type: integer
+                    description: Tests in the package, with the ones left out.
+                  subtasks:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        points:
+                          type: integer
+                        tests:
+                          type: integer
+                          description: Number of tests.
+                        needs:
+                          type: array
+                          description: Earlier subtasks it depends on, numbered from 1.
+                          items:
+                            type: integer
+                  checker:
+                    type: string
+                    enum:
+                    - testlib
+                    - standard
+                    - interactive
+                  statement:
+                    type: object
+                    properties:
+                      kind:
+                        type: string
+                        enum:
+                        - pdf
+                        - latex
+                        - none
+                      language:
+                        type: string
+                        description: Empty without a statement.
+                  notes:
+                    type: array
+                    description: What to look at before creating the problem.
+                    items:
+                      type: object
+                      properties:
+                        code:
+                          type: string
+                        args:
+                          type: object
+                          additionalProperties:
+                            type: string
+                        text:
+                          type: string
+        '400':
+          description: The package is refused, or upload_missing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolygonImportError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: 'busy: two packages are being read already. Try again in a minute.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PolygonImportError'
+      security:
+      - BearerToken: []
+        CSRFToken: []
+      - AccessTokenCookie: []
+        CSRFToken: []
   /api/admin/rating-decay:
     get:
       tags:
@@ -10115,6 +10399,575 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/admin/lessons:
+    get:
+      tags:
+      - Lessons
+      summary: "List stages and lessons, drafts included"
+      operationId: "adminLessonList"
+      description: "v2.AdminLessonList (api/v2/admin_lesson.go). Needs either permission."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters: []
+      responses:
+        '200':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLessonListResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+      - Lessons
+      summary: "Create a draft lesson"
+      operationId: "adminLessonCreate"
+      description: "v2.AdminLessonCreate (api/v2/admin_lesson.go). Needs either permission. Always a draft, last in its stage. A null author_id means the caller. Array order is practice order. Each problem_id must be a problem the caller may see; a hidden one is refused exactly like an unknown one."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonCreateRequest"
+      responses:
+        '201':
+          description: "Created."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                - id
+                properties:
+                  id:
+                    type: "integer"
+                    format: "uint64"
+        '400':
+          description: "Invalid field, unknown stage, author or problem, or a problem listed twice."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '409':
+          description: "The slug is already used."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson/{id}:
+    get:
+      tags:
+      - Lessons
+      summary: "Read one lesson for editing"
+      operationId: "adminLessonDetail"
+      description: "v2.AdminLessonDetail (api/v2/admin_lesson.go). Needs either permission. An attached problem the viewer may not see is returned with problem_id and is_required but empty code and name."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      responses:
+        '200':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLessonDetailResponse"
+        '400':
+          description: "Non-numeric id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: "No such lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+      - Lessons
+      summary: "Save a lesson"
+      operationId: "adminLessonUpdate"
+      description: "v2.AdminLessonUpdate (api/v2/admin_lesson.go). Needs either permission; a published lesson needs judge.publish_lesson and must still satisfy the publish rules. Replaces every field and the problem list. The slug is fixed after the first publish. Each problem_id must be a problem the caller may see or one already attached to this lesson; a hidden one is refused exactly like an unknown one."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonUpdateRequest"
+      responses:
+        '200':
+          description: "Saved."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                - version
+                properties:
+                  version:
+                    type: "integer"
+        '400':
+          description: "Invalid field or reference, slug changed after publishing, or a publish rule broken on a live lesson (problems the caller may not see are named by id)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '404':
+          description: "No such lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '409':
+          description: "Stale version, or the slug is already used."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+      - Lessons
+      summary: "Delete a draft lesson"
+      operationId: "adminLessonDelete"
+      description: "v2.AdminLessonDelete (api/v2/admin_lesson.go). Also removes its practice list."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      responses:
+        '200':
+          description: "Deleted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        '400':
+          description: "Non-numeric id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '404':
+          description: "No such lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '409':
+          description: "The lesson is published."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson/{id}/publish:
+    post:
+      tags:
+      - Lessons
+      summary: "Publish a lesson"
+      operationId: "adminLessonPublish"
+      description: "v2.AdminLessonPublish (api/v2/admin_lesson.go). Needs non-empty content, at least one required problem and only public, non-organization-private problems. published_at is set on the first publish only."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      responses:
+        '200':
+          description: "Published."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        '400':
+          description: "A publish rule is broken; the message names offending problems by code, or by id when the caller may not see them."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '404':
+          description: "No such lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson/{id}/unpublish:
+    post:
+      tags:
+      - Lessons
+      summary: "Return a lesson to draft"
+      operationId: "adminLessonUnpublish"
+      description: "v2.AdminLessonUnpublish (api/v2/admin_lesson.go). published_at is kept."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      responses:
+        '200':
+          description: "Unpublished."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        '400':
+          description: "Non-numeric id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '404':
+          description: "No such lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson-stages:
+    post:
+      tags:
+      - Lessons
+      summary: "Create a stage"
+      operationId: "adminLessonStageCreate"
+      description: "v2.AdminLessonStageCreate (api/v2/admin_lesson.go). Added after the last stage."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonStageRequest"
+      responses:
+        '201':
+          description: "Created."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required:
+                - id
+                properties:
+                  id:
+                    type: "integer"
+                    format: "uint64"
+        '400':
+          description: "Missing or too long title or summary."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson-stage/{id}:
+    patch:
+      tags:
+      - Lessons
+      summary: "Rename a stage"
+      operationId: "adminLessonStageUpdate"
+      description: "v2.AdminLessonStageUpdate (api/v2/admin_lesson.go). Replaces title and summary."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonStageRequest"
+      responses:
+        '200':
+          description: "Updated."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        '400':
+          description: "Non-numeric id, or missing or too long title or summary."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '404':
+          description: "No such stage."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+      - Lessons
+      summary: "Delete an empty stage"
+      operationId: "adminLessonStageDelete"
+      description: "v2.AdminLessonStageDelete (api/v2/admin_lesson.go). Refused while the stage has lessons."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: "id"
+        in: "path"
+        required: true
+        schema:
+          type: "integer"
+          format: "uint64"
+      responses:
+        '200':
+          description: "Deleted."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        '400':
+          description: "Non-numeric id."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '404':
+          description: "No such stage."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '409':
+          description: "The stage still has lessons."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson-order:
+    put:
+      tags:
+      - Lessons
+      summary: "Save the whole order"
+      operationId: "adminLessonOrder"
+      description: "v2.AdminLessonOrder (api/v2/admin_lesson.go). Names every stage and every lesson exactly once; also moves lessons between stages. A lesson that changes stage gets version + 1."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonOrderRequest"
+      responses:
+        '200':
+          description: "Saved."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+        '400':
+          description: "Malformed body."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/ForbiddenWrite"
+        '409':
+          description: "The list does not match the stored stages and lessons."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/streak-freeze/{id}:
     delete:
       tags:
@@ -11405,7 +12258,7 @@ paths:
       summary: Edit a ticket message
       operationId: adminTicketMessageUpdate
       description: Patches the body and/or the author (user_id, a judge_profile id) of one message. The message is looked
-        up scoped to the ticket, so a message id belonging to another ticket is a 404, and a body that sanitizes to empty
+        up scoped to the ticket, so a message id belonging to another ticket is a 404, and an empty body
         is rejected.
       x-required-permission:
       - judge.change_ticket
@@ -15240,7 +16093,7 @@ paths:
       description: v2.CommentUpdate (api/v2/comment.go). Allowed for the comment's author or a judge.change_comment holder
         (superusers pass HasPerm); anyone else gets 403 "permission denied". The comment is loaded through loadVisibleComment,
         so a hidden comment - and any comment whose page the caller cannot view - is 404. A judge_commentrevision row is written
-        first holding the OLD body plus the optional `reason`, then the body is replaced with the sanitized text and judge_comment.revisions
+        first holding the OLD body plus the optional `reason`, then the body is replaced with the new text (stored as written) and judge_comment.revisions
         is incremented in the same UPDATE (no lost revision under concurrent edits).
       x-required-permission:
       - judge.change_comment
@@ -15590,7 +16443,7 @@ paths:
         muted accounts, and for non-staff accounts without one fully solved submission (`has_any_solves`); a page with a judge_commentlock
         row refuses new comments unless the caller holds judge.override_comment_lock. With `parent_id` the parent must be
         a visible comment on the same page (404 otherwise) and, without judge.change_comment, younger than 365 days (v1 DMOJ_COMMENT_REPLY_TIMEFRAME,
-        403 otherwise); level/tree_id/lft/rght are computed to stay MPTT-compatible. The body is stored sanitized (sanitization.SanitizeComment).
+        403 otherwise); level/tree_id/lft/rght are computed to stay MPTT-compatible. The body is stored as written (cut at 10000 bytes); clients must not render raw HTML in it.
         resolveUserProfile answers 401 when the token''s user or profile row is gone, 500 when user_id is absent.'
       x-required-permission:
       - judge.override_comment_lock
@@ -17122,6 +17975,73 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 error: An error occurred. Please try again.
+  /api/lesson/{slug}:
+    get:
+      tags:
+      - Lessons
+      summary: One published lesson with its practice problems
+      operationId: lessonDetail
+      description: 'v2.LessonDetail (api/v2/lesson.go). `number` counts published lessons in path order (stage position,
+        then lesson position, ties by id) from 1; `prev` and `next` are the neighbours in that order. Only public,
+        non-organization-private problems are listed, in attachment order, for every viewer. A draft and an unknown slug
+        both answer 404, superusers included. `is_solved` and `is_complete` are false for guests; `author` is null when
+        the account no longer exists.'
+      security:
+      - {}
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonDetail'
+        '404':
+          description: No published lesson has this slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: A query failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/lessons:
+    get:
+      tags:
+      - Lessons
+      summary: The guided learning path with the viewer's progress
+      operationId: lessonPath
+      description: 'v2.LessonPath (api/v2/lesson.go). Every stage in position order with its published lessons. Only public,
+        non-organization-private required problems count; a lesson with none (`required_total` 0) is listed but left out of
+        `total`, `completed` and `next`. Solved means a full, unarchived AC. `enrolled` says
+        whether the viewer joined the path (POST /api/me/learn), false for guests.'
+      security:
+      - {}
+      - AccessTokenCookie: []
+      - BearerToken: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LessonPathResponse'
+        '500':
+          description: A query failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/license/{key}:
     get:
       tags:
@@ -17228,6 +18148,73 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '500':
           description: 'Key lookup failed ({"error": "An error occurred. Please try again."}).'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/me/learn:
+    post:
+      tags:
+      - Lessons
+      summary: Join the learning path
+      operationId: lessonEnroll
+      description: 'v2.LessonEnroll (api/v2/lesson.go). Adds the caller to `lesson_enrollment`; joining twice is not an error. No request
+        body is read.'
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      responses:
+        '200':
+          description: Joined.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: CSRF check failed, or the caller holds an active full restriction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The write failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+      - Lessons
+      summary: Leave the learning path
+      operationId: lessonUnenroll
+      description: 'v2.LessonUnenroll (api/v2/lesson.go). Removes the caller from `lesson_enrollment`. Progress comes from submissions,
+        so nothing is lost and joining again shows it.'
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      responses:
+        '200':
+          description: Left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: CSRF check failed, or the caller holds an active full restriction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The write failed (generic message, JSON envelope).
           content:
             application/json:
               schema:
@@ -17503,6 +18490,34 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NameStylesResponse'
+  /api/site-theme:
+    get:
+      tags:
+      - Site-Theme
+      summary: Seasonal theme of the site.
+      operationId: siteTheme
+      description: 'Reads the `site_theme` row of `judge_miscconfig`, trimmed and lower-cased. A missing row, an unknown value
+        or a database error reads as `default`.'
+      security:
+      - {}
+      - AccessTokenCookie: []
+      - BearerToken: []
+      responses:
+        '200':
+          description: The active theme.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - theme
+                properties:
+                  theme:
+                    type: string
+                    enum:
+                    - default
+                    - noel
+                    - tet
   /api/navigation:
     get:
       tags:
@@ -19264,7 +20279,8 @@ paths:
         part in a live contest (`auth.CurrentLiveContest`) only that contest''s submissions are listed, and if they may not
         see the contest scoreboard (`auth.CanSeeContestScoreboard`) only their OWN rows; (3) otherwise `auth.ContestSubmissionFilter`
         applies the v1 `SubmissionsListBase.in_contest` rules (own rows, contest-free rows, and contests whose scoreboard
-        the caller may see). Ordering is fixed `date DESC` (`best` is not read here, so the best-solution ranking never applies)
+        the caller may see). Rows of unlisted profiles are only listed for the submitter and holders of `judge.view_all_submission`.
+        Ordering is fixed `date DESC` (`best` is not read here, so the best-solution ranking never applies)
         and this list is scoped to one organization, so the exact total IS computed: the body is `{data, total}`. No search,
         language, result, judge or date-range filter is read by this handler.'
       security:
@@ -19941,13 +20957,13 @@ paths:
     get:
       tags:
       - Solutions
-      summary: Whether a publicly published editorial exists for a problem.
+      summary: Whether the caller can open an editorial for a problem.
       operationId: problemSolutionExists
       description: 'Always answers 200 with a boolean, so it cannot be used to probe which problem codes exist: a missing
-        problem, a problem the caller may not view, or any caller taking part in a contest all yield `{"exists": false}`.
-        Otherwise it counts `judge_solution` rows for the problem with `is_public = 1 AND publish_on <= now` — exactly the
-        rule behind the problem-list `has_editorial` filter. Logged-in visibility does not widen the answer: an unpublished
-        editorial reads as not existing for everyone, including editors.'
+        problem, a problem the caller may not view, or any caller taking part in a contest all yield `{"exists": false,
+        "published": false}`. `published` is true when the problem has a `judge_solution` row with `is_public = 1 AND publish_on
+        <= now` — exactly the rule behind the problem-list `has_editorial` filter. `exists` is also true for an unpublished
+        editorial when the caller can edit the problem or holds `judge.see_private_solution`.'
       security:
       - {}
       - AccessTokenCookie: []
@@ -20132,8 +21148,8 @@ paths:
       summary: List problems visible to the caller.
       operationId: problemList
       description: Paginated problem list with filtering and sorting (api/v2/problem.go ProblemList). Only problems the caller
-        may see are returned (`auth.VisibleProblemFilter`; organization-private problems stay hidden from non-members). While
-        the caller takes part in a live contest the list is replaced by that contest's problems, private ones included. `is_solved`
+        may see are returned (`auth.VisibleProblemFilter`; organization-private problems stay hidden from non-members).
+        While the caller takes part in a live contest, that contest's private problems are listed too. `is_solved`
         on each row is true when the logged-in profile has a fully solved, unarchived AC; it is always false for anonymous
         callers. Pagination uses `parsePagination` (`page` default 1, `page_size` default 100, clamped to 1..1000, out-of-range
         falls back to 100). Unknown `sort` values fall back to `code` and an `order` other than asc/desc falls back to asc.
@@ -20355,8 +21371,7 @@ paths:
       summary: Pick a random visible problem.
       operationId: randomProblem
       description: Returns the code of one random problem the caller may see (`ORDER BY RAND()`). A logged-in caller only
-        gets problems they have not fully solved yet. Not available while the caller takes part in a live contest (404, as
-        in v1). Returns 404 when no candidate remains.
+        gets problems they have not fully solved yet. Returns 404 when no candidate remains.
       security:
       - {}
       - AccessTokenCookie: []
@@ -20375,7 +21390,7 @@ paths:
                     type: string
                     description: Problem code, usable with GET /api/problem/{code}.
         '404':
-          description: No problem found, or the caller is in a live contest (`no random problem while in a contest`).
+          description: No problem found.
           content:
             application/json:
               schema:
@@ -20822,6 +21837,31 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 error: An error occurred. Please try again.
+  /api/sitemap-lessons.xml:
+    get:
+      tags:
+      - Sitemaps
+      summary: Sitemap of published lessons
+      operationId: sitemapLessons
+      description: 'One `<url>` per published lesson, `<site>/learn/<slug>`, `lastmod` = `updated_at` as `YYYY-MM-DD`,
+        `changefreq` `monthly`, `priority` `0.7`. Drafts never appear.'
+      security:
+      - {}
+      - AccessTokenCookie: []
+      - BearerToken: []
+      responses:
+        '200':
+          description: The lessons sitemap.
+          content:
+            application/xml:
+              schema:
+                type: string
+        '500':
+          description: A query failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/sitemap-organizations.xml:
     get:
       tags:
@@ -20889,8 +21929,9 @@ paths:
       - Sitemaps
       summary: Sitemap of the static pages
       operationId: sitemapStatic
-      description: 'A fixed `<urlset>` of eight site paths with their literals from the code: `/` (daily, 1.0), `/problems`
-        (daily, 0.9), `/contests` (hourly, 0.9), `/users` (daily, 0.8), `/ratings` (daily, 0.8), `/organizations` (weekly,
+      description: 'A fixed `<urlset>` of nine site paths with their literals from the code: `/` (daily, 1.0), `/problems`
+        (daily, 0.9), `/contests` (hourly, 0.9), `/learn`
+        (weekly, 0.8), `/users` (daily, 0.8), `/ratings` (daily, 0.8), `/organizations` (weekly,
         0.7), `/post` (hourly, 0.8) and `/about` (monthly, 0.5). It never touches the database, so it cannot fail, and it
         emits no `<lastmod>`. Every `<loc>` is `SITE_URL` + the path. No query parameters; authentication changes nothing.'
       security:
@@ -20958,7 +21999,7 @@ paths:
       summary: Sitemap index for the whole site
       operationId: sitemapIndex
       description: 'The `<sitemapindex>` that references every section sitemap, in this order: `static`, `problems`, `editorials`,
-        `contests`, then one `sitemap-users.xml?page=N` per user page, then `blog-posts` and `organizations`. The number of
+        `contests`, `lessons`, then one `sitemap-users.xml?page=N` per user page, then `blog-posts` and `organizations`. The number of
         user pages is computed from the count of active, non-unlisted profiles (`auth_user.is_active = 1 AND judge_profile.is_unlisted
         = 0`) divided by 1000, rounded up, and is at least 1 even with no users. All `<loc>` values are built from the configured
         `SITE_URL` origin (never from the request Host or headers, so a client cannot choose the links) and no `<lastmod>`
@@ -21605,7 +22646,8 @@ paths:
         the scoreboard is withheld (or the viewer may not yet see the contest''s problem list) everyone, participant or not,
         gets their own rows only - a non-participant or a guest gets `data: []`. When no contest is requested but the caller
         is currently taking part in a live contest (`judge_profile.current_contest_id`), the list is silently narrowed to
-        that contest''s submissions, as on v1. `best=1` keeps one row per submitter (highest points, then fastest time), dropping
+        that contest''s submissions, as on v1. Rows of unlisted profiles (`judge_profile.is_unlisted`) are only listed for
+        the submitter and holders of `judge.view_all_submission`. `best=1` keeps one row per submitter (highest points, then fastest time), dropping
         zero-point rows, archived rows and unlisted profiles. Exact `total` is only computed when the query is already scoped
         (a `user`, `problem`, `contest` or `organization` filter, or `best=1`); the unscoped global page skips the COUNT and
         answers `{data, has_more}` instead, fetching one extra row to detect a next page.'
@@ -25128,6 +26170,203 @@ components:
           description: Optional extra detail some handlers add next to "error".
       required:
       - error
+    LessonLink:
+      type: object
+      required:
+      - slug
+      - title
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+    LessonNext:
+      type: object
+      required:
+      - slug
+      - title
+      - number
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        number:
+          type: integer
+    LessonSummary:
+      type: object
+      required:
+      - slug
+      - title
+      - summary
+      - number
+      - required_total
+      - required_solved
+      - is_complete
+      properties:
+        slug:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        number:
+          type: integer
+        required_total:
+          type: integer
+        required_solved:
+          type: integer
+        is_complete:
+          type: boolean
+    LessonStageItem:
+      type: object
+      required:
+      - id
+      - title
+      - summary
+      - lessons
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+        lessons:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonSummary'
+    LessonPathResponse:
+      type: object
+      required:
+      - signed_in
+      - enrolled
+      - stages
+      - total
+      - completed
+      - next
+      properties:
+        signed_in:
+          type: boolean
+          description: True when the request carried a valid signed-in user; false means any progress shown is a guest's.
+        enrolled:
+          type: boolean
+          description: True when the viewer joined the learning path.
+        stages:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonStageItem'
+        total:
+          type: integer
+        completed:
+          type: integer
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/LessonNext'
+    LessonStageRef:
+      type: object
+      required:
+      - id
+      - title
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+    LessonProblemItem:
+      type: object
+      required:
+      - code
+      - name
+      - points
+      - is_required
+      - is_solved
+      - has_editorial
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        points:
+          type: number
+        is_required:
+          type: boolean
+        is_solved:
+          type: boolean
+        has_editorial:
+          type: boolean
+    LessonDetail:
+      type: object
+      required:
+      - signed_in
+      - slug
+      - title
+      - summary
+      - content
+      - number
+      - is_complete
+      - updated_at
+      - author
+      - stage
+      - problems
+      - prev
+      - next
+      properties:
+        signed_in:
+          type: boolean
+          description: True when the request carried a valid signed-in user; false means any progress shown is a guest's.
+        slug:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        content:
+          type: string
+        number:
+          type: integer
+        is_complete:
+          type: boolean
+        updated_at:
+          type: string
+          format: date-time
+        author:
+          type: string
+          nullable: true
+        stage:
+          $ref: '#/components/schemas/LessonStageRef'
+        problems:
+          type: array
+          items:
+            $ref: '#/components/schemas/LessonProblemItem'
+        prev:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/LessonLink'
+        next:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/LessonLink'
+    PolygonImportError:
+      type: object
+      description: Why a Polygon package cannot be previewed or imported.
+      properties:
+        error:
+          type: string
+          description: The reason as one English sentence.
+        code:
+          type: string
+          description: The reason as a fixed code, such as needs_full or upload_missing.
+        args:
+          type: object
+          description: The variable parts of the sentence; empty when there are none.
+          additionalProperties:
+            type: string
+      required:
+      - error
+      - code
+      - args
     CSRFError:
       type: object
       description: 403 body produced by csrf.Middleware when the double-submit token cookie is missing, the header is missing,
@@ -25583,6 +26822,260 @@ components:
             username:
               type: string
               nullable: true
+    AdminLessonListResponse:
+      type: "object"
+      required:
+      - stages
+      properties:
+        stages:
+          type: "array"
+          items:
+            type: "object"
+            required:
+            - id
+            - title
+            - summary
+            - lessons
+            properties:
+              id:
+                type: "integer"
+                format: "uint64"
+              title:
+                type: "string"
+              summary:
+                type: "string"
+              lessons:
+                type: "array"
+                items:
+                  type: "object"
+                  required:
+                  - id
+                  - slug
+                  - title
+                  - is_public
+                  - author
+                  - problem_count
+                  - updated_at
+                  properties:
+                    id:
+                      type: "integer"
+                      format: "uint64"
+                    slug:
+                      type: "string"
+                    title:
+                      type: "string"
+                    is_public:
+                      type: "boolean"
+                    author:
+                      type: "object"
+                      required:
+                      - id
+                      - username
+                      properties:
+                        id:
+                          type: "integer"
+                          format: "uint64"
+                        username:
+                          type: "string"
+                      nullable: true
+                    problem_count:
+                      type: "integer"
+                    updated_at:
+                      type: "string"
+                      format: "date-time"
+    AdminLessonDetailResponse:
+      type: "object"
+      required:
+      - id
+      - stage_id
+      - slug
+      - title
+      - summary
+      - content
+      - author_id
+      - problems
+      - author
+      - is_public
+      - published_at
+      - version
+      properties:
+        id:
+          type: "integer"
+          format: "uint64"
+        stage_id:
+          type: "integer"
+          format: "uint64"
+        slug:
+          type: "string"
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        title:
+          type: "string"
+          maxLength: 150
+        summary:
+          type: "string"
+          maxLength: 300
+        content:
+          type: "string"
+        author_id:
+          type: "integer"
+          format: "uint64"
+          nullable: true
+        problems:
+          type: "array"
+          items:
+            type: "object"
+            required:
+            - problem_id
+            - code
+            - name
+            - is_required
+            properties:
+              problem_id:
+                type: "integer"
+                format: "uint64"
+              code:
+                type: "string"
+              name:
+                type: "string"
+              is_required:
+                type: "boolean"
+        author:
+          type: "object"
+          required:
+          - id
+          - username
+          properties:
+            id:
+              type: "integer"
+              format: "uint64"
+            username:
+              type: "string"
+          nullable: true
+        is_public:
+          type: "boolean"
+        published_at:
+          type: "string"
+          format: "date-time"
+          nullable: true
+        version:
+          type: "integer"
+    AdminLessonCreateRequest:
+      type: "object"
+      required:
+      - stage_id
+      - slug
+      - title
+      properties:
+        stage_id:
+          type: "integer"
+          format: "uint64"
+        slug:
+          type: "string"
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        title:
+          type: "string"
+          maxLength: 150
+        summary:
+          type: "string"
+          maxLength: 300
+        content:
+          type: "string"
+        author_id:
+          type: "integer"
+          format: "uint64"
+          nullable: true
+        problems:
+          type: "array"
+          items:
+            type: "object"
+            required:
+            - problem_id
+            - is_required
+            properties:
+              problem_id:
+                type: "integer"
+                format: "uint64"
+              is_required:
+                type: "boolean"
+    AdminLessonUpdateRequest:
+      type: "object"
+      required:
+      - stage_id
+      - slug
+      - title
+      - summary
+      - content
+      - author_id
+      - problems
+      - version
+      properties:
+        stage_id:
+          type: "integer"
+          format: "uint64"
+        slug:
+          type: "string"
+          maxLength: 100
+          pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"
+        title:
+          type: "string"
+          maxLength: 150
+        summary:
+          type: "string"
+          maxLength: 300
+        content:
+          type: "string"
+        author_id:
+          type: "integer"
+          format: "uint64"
+          nullable: true
+        problems:
+          type: "array"
+          items:
+            type: "object"
+            required:
+            - problem_id
+            - is_required
+            properties:
+              problem_id:
+                type: "integer"
+                format: "uint64"
+              is_required:
+                type: "boolean"
+        version:
+          type: "integer"
+    AdminLessonStageRequest:
+      type: "object"
+      required:
+      - title
+      properties:
+        title:
+          type: "string"
+          maxLength: 100
+        summary:
+          type: "string"
+    AdminLessonOrderRequest:
+      type: "object"
+      required:
+      - stages
+      properties:
+        stages:
+          type: "array"
+          items:
+            type: "object"
+            required:
+            - id
+            - lessons
+            properties:
+              id:
+                type: "integer"
+                format: "uint64"
+              lessons:
+                type: "array"
+                items:
+                  type: "integer"
+                  format: "uint64"
     AdminStreakFreezeListResponse:
       type: object
       required:
@@ -28942,6 +30435,8 @@ components:
       - can_edit
       - is_manually_managed
       - has_tickets
+      - is_organization_private
+      - organizations
       properties:
         id:
           type: integer
@@ -29037,6 +30532,22 @@ components:
           description: File names the judge uses (from the problem's `init.yml`), null for standard I/O.
           allOf:
           - $ref: '#/components/schemas/ProblemFileIO'
+        organizations:
+          type: array
+          description: Listed organizations of an organization-private problem; empty for any other problem.
+          items:
+            type: object
+            required: [id, slug, name]
+            properties:
+              id:
+                type: integer
+              slug:
+                type: string
+              name:
+                type: string
+        is_organization_private:
+          type: boolean
+          description: Only members of the problem's organizations can see it. Solving it does not count towards the streak.
     ProblemPublicLanguage:
       type: object
       description: A submission language allowed for a problem (Go struct `problemLangItem`).
@@ -29318,11 +30829,15 @@ components:
       description: Body of `GET /api/problem/{code}/solution/exists`.
       required:
       - exists
+      - published
       properties:
         exists:
           type: boolean
-          description: True only when the problem is visible to the caller and has an editorial with `is_public = 1` and `publish_on`
-            in the past. False for missing problems, non-visible problems and anyone taking part in a contest.
+          description: True when the problem has a published editorial, or an unpublished one the caller may read. False for
+            missing problems, non-visible problems and anyone taking part in a contest.
+        published:
+          type: boolean
+          description: True only when the editorial has `is_public = 1` and `publish_on` in the past.
     ProblemClarificationItem:
       type: object
       description: Public clarification row (inline `Item` struct).
@@ -30296,6 +31811,12 @@ components:
         case_total:
           type: number
           description: Total points available from the test cases.
+        tests_passed:
+          type: integer
+          description: Test cases passed; 0 until the submission is graded.
+        tests_total:
+          type: integer
+          description: Test cases run; 0 until the submission is graded.
         source_size:
           type: integer
           description: Source size in bytes as submitted. Only present with `problem`, `best=1` and `sort=size`.
@@ -30427,6 +31948,10 @@ components:
         judged_on:
           type: string
           description: Name of the judge that graded it. Empty unless the caller may edit the problem.
+        contest_key:
+          type: string
+          nullable: true
+          description: Contest the submission was made in; null outside a contest or when the caller may not open it.
         event_channel:
           type: string
           description: Unguessable HMAC-derived websocket channel carrying live grading events for this submission.
@@ -31868,6 +33393,7 @@ components:
       - content
       - publish_on
       - summary
+      - og_image
       - score
       - sticky
       - visible
@@ -31891,6 +33417,9 @@ components:
           format: date-time
         summary:
           type: string
+        og_image:
+          type: string
+          description: Social preview image URL set by an admin; empty string when unset.
         score:
           type: integer
         sticky:
@@ -32056,6 +33585,8 @@ components:
       - group
       - types
       - is_solved
+      - is_organization_private
+      - organizations
       properties:
         id:
           type: integer
@@ -32085,6 +33616,22 @@ components:
         is_solved:
           type: boolean
           description: True when the logged-in profile fully solved it; always false for anonymous callers.
+        organizations:
+          type: array
+          description: Listed organizations of an organization-private problem; empty for any other problem.
+          items:
+            type: object
+            required: [id, slug, name]
+            properties:
+              id:
+                type: integer
+              slug:
+                type: string
+              name:
+                type: string
+        is_organization_private:
+          type: boolean
+          description: Only members of the problem's organizations can see it. Solving it does not count towards the streak.
     APITokenGenerated:
       type: object
       description: api/v2.GenerateAPIToken - the token value is shown exactly once.
