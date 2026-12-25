@@ -106,7 +106,7 @@ name in `SHA256SUMS`.
 Windows, in PowerShell:
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.2.0_windows_amd64.exe).Hash
+(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.3.0_windows_amd64.exe).Hash
 ```
 
 Put that line next to the line for the same file in `SHA256SUMS`. PowerShell
@@ -133,7 +133,7 @@ it from, for example `C:\claoj-mcp\`.
 macOS and Linux: move it and make it runnable once:
 
 ```bash
-mv claoj-mcp_0.2.0_darwin_arm64 ~/bin/claoj-mcp
+mv claoj-mcp_0.3.0_darwin_arm64 ~/bin/claoj-mcp
 chmod +x ~/bin/claoj-mcp
 ```
 
