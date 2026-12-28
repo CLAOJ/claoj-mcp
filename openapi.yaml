@@ -1696,7 +1696,7 @@ paths:
       operationId: adminCommentList
       description: 'Paginated comment list (newest first) over judge_comment joined to the author''s profile and auth_user,
         with a free-text search over body, username and page code, a hidden filter and a page-type filter. Page codes use
-        the prefix form p:, s:, c: or b:, so page_type maps problem/editorial/contest/blog to those prefixes.'
+        the prefix form p:, s:, c:, b: or l:, so page_type maps problem/editorial/contest/blog/lesson to those prefixes.'
       x-required-permission:
       - judge.view_comment
       - judge.change_comment
@@ -1734,7 +1734,7 @@ paths:
           - 'false'
       - name: page_type
         in: query
-        description: 'Restrict to a kind of page code: problem (p:), editorial (s:), contest (c:) or blog (b:).'
+        description: 'Restrict to a kind of page code: problem (p:), editorial (s:), contest (c:), blog (b:) or lesson (l:).'
         schema:
           type: string
           enum:
@@ -1742,6 +1742,7 @@ paths:
           - editorial
           - contest
           - blog
+          - lesson
       responses:
         '200':
           description: One page of comments plus the total count.
@@ -10002,6 +10003,133 @@ paths:
         CSRFToken: []
       - AccessTokenCookie: []
         CSRFToken: []
+  /api/admin/contribution-values:
+    get:
+      tags:
+      - Admin-Config
+      summary: Read the contribution point values
+      operationId: adminContributionValuesGet
+      description: How many points each kind of contribution is worth. A value that is missing or invalid in the `contribution_values`
+        row of `judge_miscconfig` is reported as its default.
+      x-required-permission:
+      - judge.view_miscconfig
+      - judge.change_miscconfig
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      responses:
+        '200':
+          description: Values in use and the defaults.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  values:
+                    $ref: '#/components/schemas/ContributionValues'
+                  defaults:
+                    $ref: '#/components/schemas/ContributionValues'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+      - Admin-Config
+      summary: Save the contribution point values
+      operationId: adminContributionValuesUpdate
+      description: Stores all eleven values, then recalculates every user's contribution_points. Nothing is stored when a value
+        is missing, unknown or invalid.
+      x-required-permission:
+      - judge.change_miscconfig
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      - CSRFToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - values
+              properties:
+                values:
+                  $ref: '#/components/schemas/ContributionValues'
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  values:
+                    $ref: '#/components/schemas/ContributionValues'
+                  updated:
+                    type: integer
+                    description: Users whose total changed.
+                  pending:
+                    type: boolean
+                    description: True when the values are saved but recalculating failed; the 12-hour check finishes it.
+        '400':
+          description: A value is missing, unknown or invalid; the message names it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/admin/contribution-values/recalculate:
+    post:
+      tags:
+      - Admin-Config
+      summary: Recalculate every contribution total
+      operationId: adminContributionRecalculate
+      description: Recalculates every user's contribution_points with the saved values. After a failure, the users already done
+        stay correct and the 12-hour check does the rest.
+      x-required-permission:
+      - judge.change_miscconfig
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      - CSRFToken: []
+      responses:
+        '200':
+          description: Done.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  updated:
+                    type: integer
+                    description: Users whose total changed; 0 when all were right.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/admin/rating-decay:
     get:
       tags:
@@ -10622,6 +10750,231 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         '403':
           $ref: "#/components/responses/Forbidden"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson-tracks:
+    get:
+      tags:
+      - Lessons
+      summary: "List learning tracks, hidden ones included"
+      operationId: "adminLessonTrackList"
+      description: "v2.AdminLessonTrackList (api/v2/lesson_track.go). Needs either permission. `requires` holds every prerequisite pair of the course."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters: []
+      responses:
+        '200':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: [tracks, requires]
+                properties:
+                  tracks:
+                    type: "array"
+                    items:
+                      allOf:
+                      - $ref: "#/components/schemas/AdminLessonTrackRequest"
+                      - type: "object"
+                        required: [id]
+                        properties:
+                          id: {type: "integer", format: "uint64"}
+                  requires:
+                    type: "array"
+                    items:
+                      type: "object"
+                      required: [lesson_id, requires_id]
+                      properties:
+                        lesson_id: {type: "integer", format: "uint64"}
+                        requires_id: {type: "integer", format: "uint64"}
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+      - Lessons
+      summary: "Create a learning track"
+      operationId: "adminLessonTrackCreate"
+      description: "v2.AdminLessonTrackCreate (api/v2/lesson_track.go). Needs either permission; `is_public: true` needs judge.publish_lesson. `version` is ignored."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonTrackRequest"
+      responses:
+        '201':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: [id]
+                properties:
+                  id: {type: "integer", format: "uint64"}
+        '400':
+          description: "Invalid field, unknown lesson, a lesson listed twice, or a public track without lessons."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: "Missing permission, or the track is or would become public and the caller lacks judge.publish_lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '409':
+          description: "The slug is taken."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/lesson-track/{id}:
+    patch:
+      tags:
+      - Lessons
+      summary: "Replace a learning track"
+      operationId: "adminLessonTrackUpdate"
+      description: "v2.AdminLessonTrackUpdate (api/v2/lesson_track.go). The body is the whole track, with the version it was read at. Needs either permission; a track that is or becomes public needs judge.publish_lesson."
+      x-required-permission:
+      - judge.edit_lesson
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: "integer", format: "uint64"}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLessonTrackRequest"
+      responses:
+        '200':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: [version]
+                properties:
+                  version: {type: "integer"}
+        '400':
+          description: "Invalid field, unknown lesson, a lesson listed twice, or a public track without lessons."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          description: "Missing permission, or the track is or would become public and the caller lacks judge.publish_lesson."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '404':
+          description: "No such track."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '409':
+          description: "The slug is taken, or someone else saved first."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+      - Lessons
+      summary: "Delete a hidden learning track"
+      operationId: "adminLessonTrackDelete"
+      description: "v2.AdminLessonTrackDelete (api/v2/lesson_track.go)."
+      x-required-permission:
+      - judge.publish_lesson
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: "integer", format: "uint64"}
+      responses:
+        '200':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: [message]
+                properties:
+                  message: {type: "string"}
+        '401':
+          $ref: "#/components/responses/Unauthorized"
+        '403':
+          $ref: "#/components/responses/Forbidden"
+        '404':
+          description: "No such track."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        '409':
+          description: "The track is public."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         '500':
           description: "A query failed (generic message)."
           content:
@@ -12677,7 +13030,7 @@ paths:
       description: 'v2.RequireTicketAccess() allows judge.change_ticket, the ticket''s owner, an assignee, or a problem editor
         of a problem-linked ticket (404 otherwise). Handler-level check: a ticket creator may not vote on their own ticket
         unless they hold judge.change_ticket (400 "you cannot vote your own ticket"). When the flag actually changes, the
-        creator''s contribution_points move by +/-10 (v1 CLAOJ_CP_TICKET) in the same transaction.
+        creator''s contribution_points are recalculated (10 per contributive ticket by default).
 
         '
       security:
@@ -12747,8 +13100,8 @@ paths:
       description: 'v2.RequireTicketAccess() allows judge.change_ticket, the ticket''s owner, an assignee, or a problem editor
         of a problem-linked ticket (404 otherwise). Handler-level check: a ticket creator may not move their own ticket
         unless they hold judge.change_ticket (400 "you cannot vote your own ticket"). "resolved" means is_open=false and
-        is_contributive=true, i.e. a confirmed bug report: the creator''s contribution_points move by +10 (v1 CLAOJ_CP_TICKET)
-        when the flag flips, and the ticket achievement rules run afterwards, which can unlock bug_hunter.
+        is_contributive=true, i.e. a confirmed bug report: the creator''s contribution_points are recalculated (10 per
+        contributive ticket by default) when the flag flips, and the ticket achievement rules run afterwards, which can unlock bug_hunter.
 
         '
       security:
@@ -12825,7 +13178,7 @@ paths:
       operationId: adminTicketToggleOpen
       description: 'v2.RequireTicketAccess() loads the ticket by :id and allows judge.change_ticket, the ticket''s owner,
         an assignee, or a problem editor of a problem-linked ticket; otherwise 404. The handler then flips IsOpen (leaving
-        is_contributive alone), awards/takes back the 10 contribution points if that flag flips, and re-runs the ticket
+        is_contributive alone) and re-runs the ticket
         achievement rules.
 
         '
@@ -16581,11 +16934,11 @@ paths:
         -> `s:%`, `blog` -> `b:%` - and any other value is silently ignored (no prefix filter); a concrete `page` (v1 key,
         e.g. `p:aplusb`, `c:<contest key>`, `b:<blog id>`) takes precedence and is ANDed with the kind filter when both are
         sent. Rows are always limited to `hidden = 0` and to pages the caller may view (`commentPageVisible`): comments on
-        hidden problems, on unpublished editorials, on private/org-private contests and on unpublished or hidden blog posts
-        are dropped. Logging in can only widen that set - problem and contest visibility follow the normal filters, and `judge.see_private_solution`
+        hidden problems, on unpublished editorials, on private/org-private contests, on unpublished or hidden blog posts
+        and on draft lessons are dropped. Logging in can only widen that set - problem and contest visibility follow the normal filters, and `judge.see_private_solution`
         holders also see comments on unpublished editorials; while the caller is taking part in a live contest, editorial
         (`s:`) comments are hidden altogether (v1 `ProblemSolution`). Each row carries the v1 page key (`page`), a derived
-        `page_title` (`Problem: <code>`, `Editorial: <code>`, `Contest: <key>`, `Blog: <id>`, else the bare key) and a `link`
+        `page_title` (`Problem: <code>`, `Editorial: <code>`, `Contest: <key>`, `Blog: <id>`, `Lesson: <title>`, else the bare key) and a `link`
         to the v2 page. There is no total in the envelope, so the client cannot page past what it has seen.'
       security:
       - {}
@@ -16596,7 +16949,7 @@ paths:
         in: query
         required: false
         description: 'The exact v1 comment page key (`p:<problem code>`, `s:<problem code>`, `c:<contest key>`, `b:<blog post
-          id>`); unknown kinds match nothing because the visibility predicate keeps only those four forms. NOTE: this is the
+          id>`, `l:<lesson id>`); unknown kinds match nothing because the visibility predicate keeps only those five forms. NOTE: this is the
           same query string key `parsePagination` reads as the page NUMBER, so a `page` that is a page key is never a valid
           number - the returned page is then always page 1. Pagination beyond the first page is only reachable with `?page_type=`
           alone (leaving `page` numeric or absent).
@@ -18244,6 +18597,101 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /api/lesson-stats:
+    get:
+      tags:
+      - Lessons
+      summary: Public figures about the course
+      operationId: lessonStats
+      description: 'v2.LessonStats (api/v2/lesson_stats.go). Unlisted profiles are left out. `rating` covers every published
+        lesson. The figures can be up to 5 minutes old.'
+      security:
+      - {}
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters: []
+      responses:
+        '200':
+          description: OK.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [enrolled, histogram, rating]
+                properties:
+                  enrolled:
+                    type: integer
+                    description: People who joined the course.
+                  histogram:
+                    type: array
+                    nullable: true
+                    minItems: 6
+                    maxItems: 6
+                    description: 'How many of them completed none, under 25%, under 50%, under 75%, under 100% and all of the
+                      lessons. Null below 20 people.'
+                    items:
+                      type: integer
+                  rating:
+                    $ref: '#/components/schemas/LessonRating'
+        '500':
+          description: A query failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/lesson-tracks:
+    get:
+      tags:
+      - Lessons
+      summary: "Published learning tracks and lesson prerequisites"
+      operationId: "lessonTracks"
+      description: "v2.LessonTracks (api/v2/lesson_track.go). Lessons are named by slug, in course order; join with GET /api/lessons for titles and progress. Draft lessons are left out and their prerequisites pass to the lessons that need them. `after`: every lesson up to this one counts as known, null starts from zero. `level` 1 to 3: the lesson belongs to the track from this level up."
+      security:
+      - {}
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters: []
+      responses:
+        '200':
+          description: "OK."
+          content:
+            application/json:
+              schema:
+                type: "object"
+                required: [tracks, requires]
+                properties:
+                  tracks:
+                    type: "array"
+                    items:
+                      type: "object"
+                      required: [slug, title, summary, note, kind, after, items]
+                      properties:
+                        slug: {type: "string"}
+                        title: {type: "string"}
+                        summary: {type: "string"}
+                        note: {type: "string", description: "Markdown."}
+                        kind: {type: "string", enum: [exam, topic]}
+                        after: {type: "string", nullable: true}
+                        items:
+                          type: "array"
+                          items:
+                            type: "object"
+                            required: [slug, level]
+                            properties:
+                              slug: {type: "string"}
+                              level: {type: "integer", minimum: 1, maximum: 3}
+                  requires:
+                    type: "object"
+                    description: "Lesson slug to the slugs of the lessons it builds on; lessons with none are absent."
+                    additionalProperties:
+                      type: "array"
+                      items: {type: "string"}
+        '500':
+          description: "A query failed (generic message)."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/lessons:
     get:
       tags:
@@ -18430,6 +18878,158 @@ paths:
       responses:
         '200':
           description: Left.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSuccessResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: CSRF check failed, or the caller holds an active full restriction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The write failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/me/lesson/{slug}/rating:
+    put:
+      tags:
+      - Lessons
+      summary: Rate a lesson
+      operationId: lessonRate
+      description: 'v2.LessonRate (api/v2/lesson_stats.go). One rating per reader and lesson; rating again replaces it.'
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: slug
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [stars]
+              properties:
+                stars:
+                  type: integer
+                  minimum: 1
+                  maximum: 5
+      responses:
+        '200':
+          description: Saved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSuccessResponse'
+        '400':
+          description: 'stars is not a whole number from 1 to 5.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: CSRF check failed, or the caller holds an active full restriction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No published lesson has this slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The write failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/me/learn/track:
+    put:
+      tags:
+      - Lessons
+      summary: Follow a learning track
+      operationId: lessonTrackFollow
+      description: 'v2.LessonTrackFollow (api/v2/lesson.go). Joins the learning path too when needed. One track at a time: following
+        another replaces it.'
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slug]
+              properties:
+                slug:
+                  type: string
+                  description: Slug of a published track.
+      responses:
+        '200':
+          description: Followed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminSuccessResponse'
+        '400':
+          description: No slug in the body.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: CSRF check failed, or the caller holds an active full restriction.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No published track has this slug.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: The write failed (generic message, JSON envelope).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+      - Lessons
+      summary: Stop following a learning track
+      operationId: lessonTrackUnfollow
+      description: 'v2.LessonTrackUnfollow (api/v2/lesson.go). The caller stays on the learning path. Not an error when they follow nothing.'
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      responses:
+        '200':
+          description: Unfollowed.
           content:
             application/json:
               schema:
@@ -19776,24 +20376,18 @@ paths:
     get:
       tags:
       - Organizations
-      summary: Finished organization-private contests (member-gated)
+      summary: Finished contests of an organization the caller may see
       operationId: organizationContestList
-      description: 'Lists the organization''s contests through `judge_contest_organizations`, restricted to `is_organization_private
-        = 1` and contests that already ended (`end_time < now`), ordered `start_time DESC, id DESC`. Access is gated by `orgTabAccess`
-        with the bypass permissions `judge.see_private_contest` / `judge.edit_all_contest`: a member of the organization,
-        an active superuser, or a holder of either permission; everyone else gets `403 you must join the organization to view
-        its private data`. Rows are then filtered by `auth.VisibleContestFilter`: anonymous callers and non-privileged members
-        only see contests that are fully public or that their organization membership / private-contestant list / scoreboard-viewer
-        list covers, plus contests where they are an author/curator/tester; holders of `judge.see_private_contest`, `judge.edit_all_contest`
-        and active superusers see all of them. So logging in can only widen this list, never narrow it. Only the seven fields
-        of `OrganizationContestItem` are selected - no statement, tags or personal status.'
+      description: 'Lists the contests linked to the organization through `judge_contest_organizations` that already ended (`end_time
+        < now`), ordered `start_time DESC, id DESC`. There is no membership gate: `auth.VisibleContestFilter` alone decides
+        each row. Anonymous callers and non-members only see fully public contests; organization-private ones need membership,
+        and the private-contestant and scoreboard-viewer lists and author/curator/tester roles apply as on the contest list.
+        Holders of `judge.see_private_contest`, `judge.edit_all_contest` and active superusers see all of them. Only the seven
+        fields of `OrganizationContestItem` are selected - no statement, tags or personal status.'
       security:
       - {}
       - AccessTokenCookie: []
       - BearerToken: []
-      x-required-permission:
-      - judge.see_private_contest
-      - judge.edit_all_contest
       parameters:
       - name: id
         in: path
@@ -19822,7 +20416,7 @@ paths:
           default: 100
       responses:
         '200':
-          description: One page of ended organization-private contests plus the filtered total.
+          description: One page of ended contests plus the filtered total.
           content:
             application/json:
               schema:
@@ -19847,14 +20441,6 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 error: invalid id
-        '403':
-          description: The caller is neither a member, an active superuser, nor a permission holder.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                error: you must join the organization to view its private data
         '404':
           description: No organization with that id.
           content:
@@ -20504,10 +21090,8 @@ paths:
         to view its private data`. So the answer to "may non-members/staff see them?" is: non-members never, and staff only
         with `judge.view_all_submission` (or via superuser status). Once access is granted the rows are still narrowed per
         caller: (1) `auth.VisibleProblemFilterFor(c, "pr")` hides submissions to problems the caller may not open (hidden
-        problems only for their authors/editors, organization-private ones for their members); (2) while the caller is taking
-        part in a live contest (`auth.CurrentLiveContest`) only that contest''s submissions are listed, and if they may not
-        see the contest scoreboard (`auth.CanSeeContestScoreboard`) only their OWN rows; (3) otherwise `auth.ContestSubmissionFilter`
-        applies the v1 `SubmissionsListBase.in_contest` rules (own rows, contest-free rows, and contests whose scoreboard
+        problems only for their authors/editors, organization-private ones for their members); (2) `auth.ContestSubmissionFilter`
+        applies the v1 contest-submission rules, also while the caller is taking part in a contest (own rows, contest-free rows, and contests whose scoreboard
         the caller may see). Rows of unlisted profiles are only listed for the submitter and holders of `judge.view_all_submission`.
         Ordering is fixed `date DESC` (`best` is not read here, so the best-solution ranking never applies)
         and this list is scoped to one organization, so the exact total IS computed: the body is `{data, total}`. No search,
@@ -22647,7 +23231,7 @@ paths:
         `problem`, `language`, `organization` and `contest` filters as `GET /api/submissions` and applies the same visibility
         rules (shared `submissionListQuery`), but ignores `result`, `best` and `sort`: it counts every graded submission of
         the list, grouped by `result`. Ungraded submissions (null result) are left out. Scoped lists only: without a user,
-        problem, contest (a live participation counts) or organization filter it answers 400, since a GROUP BY over every
+        problem, contest or organization filter it answers 400, since a GROUP BY over every
         submission is too slow to run per request (v1 cached its global chart for an hour).'
       security:
       - {}
@@ -22739,9 +23323,9 @@ paths:
         When `contest` is given, only that contest''s submissions are returned, and v1''s `ForceContestMixin` rules apply:
         a hidden contest 404s, and a contest that has not started is only readable with `judge.see_private_contest`. While
         the scoreboard is withheld (or the viewer may not yet see the contest''s problem list) everyone, participant or not,
-        gets their own rows only - a non-participant or a guest gets `data: []`. When no contest is requested but the caller
-        is currently taking part in a live contest (`judge_profile.current_contest_id`), the list is silently narrowed to
-        that contest''s submissions, as on v1. Rows of unlisted profiles (`judge_profile.is_unlisted`) are only listed for
+        gets their own rows only - a non-participant or a guest gets `data: []`. When no contest is requested, a caller
+        taking part in a live contest (`judge_profile.current_contest_id`) gets the same list as everyone else, plus the
+        rows they may see on that contest''s private problems. Rows of unlisted profiles (`judge_profile.is_unlisted`) are only listed for
         the submitter and holders of `judge.view_all_submission`. `best=1` keeps one row per submitter (highest points, then fastest time), dropping
         zero-point rows, archived rows and unlisted profiles. Exact `total` is only computed when the query is already scoped
         (a `user`, `problem`, `contest` or `organization` filter, or `best=1`); the unscoped global page skips the COUNT and
@@ -23592,6 +24176,93 @@ paths:
       security:
       - AccessTokenCookie: []
       - BearerToken: []
+  /api/user/images:
+    get:
+      tags:
+      - Uploads
+      summary: List the caller's uploaded images
+      operationId: listUserImages
+      description: Handler `api/v2/user_image.go UserImageList`. The caller's own markdown images, newest first, 24 per page.
+        `used_in` holds the codes of the problems, among those the caller can edit, whose statement shows the image. Images
+        uploaded before the `user_image` table existed are not listed.
+      security:
+      - AccessTokenCookie: []
+      - BearerToken: []
+      parameters:
+      - name: page
+        in: query
+        schema:
+          type: integer
+          default: 1
+      responses:
+        '200':
+          description: One page of images.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserImageListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          description: A database read failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/user/images/{id}:
+    delete:
+      tags:
+      - Uploads
+      summary: Delete one of the caller's images
+      operationId: deleteUserImage
+      description: Handler `api/v2/user_image.go UserImageDelete`. Deletes the stored file and its row for good. Refused with
+        409 while any statement, editorial, comment, blog post, lesson or other page still shows the image.
+      security:
+      - AccessTokenCookie: []
+        CSRFToken: []
+      - BearerToken: []
+        CSRFToken: []
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/ForbiddenWrite'
+        '404':
+          description: No such image among the caller's own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The image is still in use.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: A database read or write failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '502':
+          description: The file could not be deleted from storage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/user/markdown/image:
     post:
       tags:
@@ -26254,7 +26925,7 @@ components:
       properties:
         is_contributive:
           type: boolean
-          description: A real change moves the creator's contribution_points by +/-10.
+          description: A real change recalculates the creator's contribution_points (10 per contributive ticket by default).
     AdminTicketSetStatusRequest:
       type: object
       required:
@@ -26358,6 +27029,7 @@ components:
       required:
       - signed_in
       - enrolled
+      - following
       - stages
       - total
       - completed
@@ -26369,6 +27041,14 @@ components:
         enrolled:
           type: boolean
           description: True when the viewer joined the learning path.
+        following:
+          type: object
+          nullable: true
+          description: The published track the viewer follows; null when there is none.
+          required: [slug, title]
+          properties:
+            slug: {type: string}
+            title: {type: string}
         stages:
           type: array
           items:
@@ -26413,10 +27093,25 @@ components:
           type: boolean
         has_editorial:
           type: boolean
+    LessonRating:
+      type: object
+      description: Ratings of 1 to 5 stars, unlisted profiles left out.
+      required: [average, count]
+      properties:
+        average:
+          type: number
+          nullable: true
+          description: Null below 5 ratings.
+        count:
+          type: integer
+        mine:
+          type: integer
+          description: The viewer's own stars; absent when they have not rated, and in course-wide figures.
     LessonDetail:
       type: object
       required:
       - signed_in
+      - id
       - slug
       - title
       - summary
@@ -26427,12 +27122,16 @@ components:
       - author
       - stage
       - problems
+      - rating
+      - comments
       - prev
       - next
       properties:
         signed_in:
           type: boolean
           description: True when the request carried a valid signed-in user; false means any progress shown is a guest's.
+        id:
+          type: integer
         slug:
           type: string
         title:
@@ -26457,6 +27156,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/LessonProblemItem'
+        rating:
+          $ref: '#/components/schemas/LessonRating'
+        comments:
+          type: integer
+          description: 'Visible comments of the lesson; read them with `GET /comments?page=l:<id>`.'
         prev:
           nullable: true
           allOf:
@@ -27016,6 +27720,12 @@ components:
       - published_at
       - version
       properties:
+        requires:
+          type: "array"
+          description: "Ids of the lessons to learn first. In a save: left out keeps the stored list; a cycle is refused with 400."
+          items:
+            type: "integer"
+            format: "uint64"
         id:
           type: "integer"
           format: "uint64"
@@ -27084,6 +27794,12 @@ components:
       - slug
       - title
       properties:
+        requires:
+          type: "array"
+          description: "Ids of the lessons to learn first. In a save: left out keeps the stored list; a cycle is refused with 400."
+          items:
+            type: "integer"
+            format: "uint64"
         stage_id:
           type: "integer"
           format: "uint64"
@@ -27128,6 +27844,12 @@ components:
       - problems
       - version
       properties:
+        requires:
+          type: "array"
+          description: "Ids of the lessons to learn first. In a save: left out keeps the stored list; a cycle is refused with 400."
+          items:
+            type: "integer"
+            format: "uint64"
         stage_id:
           type: "integer"
           format: "uint64"
@@ -27162,6 +27884,27 @@ components:
                 type: "boolean"
         version:
           type: "integer"
+    AdminLessonTrackRequest:
+      type: "object"
+      required: [slug, title, kind, items]
+      properties:
+        slug: {type: "string", maxLength: 100, pattern: "^[a-z0-9]+(-[a-z0-9]+)*$"}
+        title: {type: "string", maxLength: 150}
+        summary: {type: "string", maxLength: 300}
+        note: {type: "string", description: "Markdown."}
+        kind: {type: "string", enum: [exam, topic]}
+        after_lesson_id: {type: "integer", format: "uint64", nullable: true}
+        position: {type: "integer"}
+        is_public: {type: "boolean"}
+        version: {type: "integer"}
+        items:
+          type: "array"
+          items:
+            type: "object"
+            required: [lesson_id, level]
+            properties:
+              lesson_id: {type: "integer", format: "uint64"}
+              level: {type: "integer", minimum: 1, maximum: 3}
     AdminLessonStageRequest:
       type: "object"
       required:
@@ -29103,7 +29846,7 @@ components:
           description: Author username; empty when the author has no account.
         page:
           type: string
-          description: Page code such as p:<problem>, s:<editorial>, c:<contest> or b:<blog post>.
+          description: Page code such as p:<problem>, s:<editorial>, c:<contest>, b:<blog post> or l:<lesson id>.
         body:
           type: string
         score:
@@ -30906,6 +31649,7 @@ components:
       - id
       - problem_id
       - content
+      - pdf_url
       - summary
       - authors
       - is_official
@@ -30920,7 +31664,10 @@ components:
           format: int64
         content:
           type: string
-          description: Markdown editorial body.
+          description: Markdown editorial body. Empty when the editorial is only a PDF.
+        pdf_url:
+          type: string
+          description: External link to a PDF editorial (Google Drive), or an empty string.
         summary:
           type: string
           nullable: true
@@ -32224,6 +32971,10 @@ components:
           type: number
         contribution_points:
           type: number
+          description: Sum of the points in contribution_breakdown, computed live. The rankings sort by a stored total that can be
+            up to 12 hours older.
+        contribution_breakdown:
+          $ref: '#/components/schemas/ContributionBreakdown'
         rating:
           type: integer
           nullable: true
@@ -32252,6 +33003,93 @@ components:
         date_joined:
           type: string
           format: date-time
+    ContributionBreakdown:
+      type: object
+      description: Where the contribution points come from. Only public work is counted, and no item is named.
+      properties:
+        problems:
+          $ref: '#/components/schemas/ContributionPart'
+        contests:
+          $ref: '#/components/schemas/ContributionPart'
+        editorials:
+          $ref: '#/components/schemas/ContributionPart'
+        suggestions:
+          $ref: '#/components/schemas/ContributionPart'
+        tickets:
+          $ref: '#/components/schemas/ContributionPart'
+        comments:
+          $ref: '#/components/schemas/ContributionPart'
+        blogs:
+          $ref: '#/components/schemas/ContributionPart'
+    ContributionValues:
+      type: object
+      additionalProperties: false
+      required:
+      - problem_author
+      - problem_curator
+      - problem_tester
+      - contest_author
+      - contest_curator
+      - contest_tester
+      - editorial_author
+      - suggestion
+      - ticket
+      - comment_vote
+      - blog_vote
+      properties:
+        problem_author:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        problem_curator:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        problem_tester:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        contest_author:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        contest_curator:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        contest_tester:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        editorial_author:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        suggestion:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        ticket:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        comment_vote:
+          type: integer
+          minimum: 0
+          maximum: 1000
+        blog_vote:
+          type: integer
+          minimum: 0
+          maximum: 1000
+    ContributionPart:
+      type: object
+      properties:
+        count:
+          type: integer
+          description: Number of items.
+        points:
+          type: integer
+          description: Can be negative for comments and blogs.
     UserSolvedProblemItem:
       type: object
       properties:
@@ -33532,12 +34370,12 @@ components:
         page:
           type: string
           description: 'The v1 page key the comment lives on: `p:<problem code>`, `s:<problem code>` (editorial), `c:<contest
-            key>` or `b:<blog post id>`.
+            key>`, `b:<blog post id>` or `l:<lesson id>`.
 
             '
         page_title:
           type: string
-          description: 'Derived label: `Problem: <code>`, `Editorial: <code>`, `Contest: <key>`, `Blog: <id>`; for an unknown
+          description: 'Derived label: `Problem: <code>`, `Editorial: <code>`, `Contest: <key>`, `Blog: <id>`, `Lesson: <title>`; for an unknown
             kind the bare page key.
 
             '
@@ -33793,7 +34631,7 @@ components:
         page:
           type: string
           description: 'v1 page key of the thing being commented on: "p:<problem code>", "s:<problem code>" (editorial), "c:<contest
-            key>" or "b:<blog post id>". Must belong to a page the caller can view, otherwise 404.'
+            key>", "b:<blog post id>" or "l:<lesson id>". Must belong to a page the caller can view, otherwise 404.'
         body:
           type: string
           description: Comment text. Stored after sanitization.SanitizeComment.
@@ -35019,6 +35857,34 @@ components:
           type: integer
           format: int64
           description: Count of unused judge_backupcode rows.
+    UserImageListResponse:
+      type: object
+      properties:
+        images:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              url:
+                type: string
+              name:
+                type: string
+                description: File name as uploaded.
+              created_at:
+                type: string
+                format: date-time
+              used_in:
+                type: array
+                items:
+                  type: string
+        total:
+          type: integer
+        page:
+          type: integer
+        page_size:
+          type: integer
     UploadCommitRequest:
       type: object
       description: Tmp object key handed back by the matching sign endpoint.
@@ -35027,6 +35893,9 @@ components:
           type: string
           description: Must start with the caller's tmp prefix (tmp/image/<profile id>/ or tmp/avatar/<profile id>/) and contain
             no "..", otherwise 400.
+        name:
+          type: string
+          description: Original file name, only a label in the caller's image list (image commits only).
       required:
       - key
     UserExportRateLimited:
