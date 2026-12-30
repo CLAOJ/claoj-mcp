@@ -106,7 +106,7 @@ name in `SHA256SUMS`.
 Windows, in PowerShell:
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.4.0_windows_amd64.exe).Hash
+(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.5.0_windows_amd64.exe).Hash
 ```
 
 Put that line next to the line for the same file in `SHA256SUMS`. PowerShell
@@ -133,7 +133,7 @@ it from, for example `C:\claoj-mcp\`.
 macOS and Linux: move it and make it runnable once:
 
 ```bash
-mv claoj-mcp_0.4.0_darwin_arm64 ~/bin/claoj-mcp
+mv claoj-mcp_0.5.0_darwin_arm64 ~/bin/claoj-mcp
 chmod +x ~/bin/claoj-mcp
 ```
 
@@ -471,6 +471,13 @@ allowed during a live contest*. The MCP server does not check this — the site
 does — so during such a contest the submission comes back refused and no
 submission is created. Outside the contest (and in a virtual participation of an
 ended contest) submissions go through.
+
+### Results that are held back
+
+In a **mock exam in exam mode**, and in a contest with delayed results, CLAOJ
+shows no verdict until the end. `check_solutions` then stops after the first
+submission and says so: it submits nothing more, because every submission counts
+in your exam.
 
 ## 8. A worked example
 

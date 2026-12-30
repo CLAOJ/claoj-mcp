@@ -104,6 +104,8 @@ type submissionDetail struct {
 	Error     string           `json:"error"`
 	Status    string           `json:"status"`
 	Result    *string          `json:"result"`
+	Held      bool             `json:"held"`     // the result waits for the end of a contest or mock exam
+	HeldFor   *string          `json:"held_for"` // "contest" or "exam"
 	TestCases []submissionCase `json:"test_cases"`
 }
 
@@ -136,7 +138,7 @@ type solutionReport struct {
 	outcome  outcome
 	reason   string // why it is not a match, or why nothing was checked
 	note     string // something to say about the submission itself
-	halt     string // why the run stopped: "timeout", "cancelled" or "unauthorised"
+	halt     string // why the run stopped: "timeout", "cancelled", "unauthorised" or "held"
 	limit    string // the judge timeout, as the report says it
 
 	detail     *submissionDetail
@@ -196,6 +198,7 @@ type pollAnswer struct {
 	stopped      bool             // 403 or 404: the id will not answer again
 	unauthorised bool             // 401: every later read would fail too
 	timedOut     bool             // the deadline came
+	held         bool             // the result comes only when a contest or mock exam ends
 	cancelled    bool             // the context was cancelled
 	reason       string
 }
@@ -461,6 +464,9 @@ func (app *App) pollSubmission(ctx context.Context, id uint, deadline time.Time)
 	for {
 		detail, err := app.readSubmission(ctx, id)
 		if err == nil {
+			if detail.Held {
+				return pollAnswer{held: true, reason: heldReason(detail)}
+			}
 			if finishedStatuses[detail.Status] {
 				return pollAnswer{detail: detail, read: true}
 			}
@@ -486,6 +492,14 @@ func (app *App) pollSubmission(ctx context.Context, id uint, deadline time.Time)
 			}
 		}
 	}
+}
+
+// heldReason says what the result of a submission waits for.
+func heldReason(detail submissionDetail) string {
+	if detail.HeldFor != nil && *detail.HeldFor == "contest" {
+		return "CLAOJ holds the result back until your contest ends"
+	}
+	return "CLAOJ holds the result back until your mock exam ends"
 }
 
 // readSubmission reads one submission.
@@ -547,6 +561,8 @@ func (app *App) judgeSolution(ctx context.Context, plan *solutionPlan, sol solut
 	switch {
 	case poll.read:
 		report.classify(plan, poll.detail)
+	case poll.held:
+		report.outcome, report.reason, report.halt = outcomeWaiting, poll.reason, "held"
 	case poll.cancelled:
 		report.outcome, report.reason, report.halt = outcomeWaiting, "the call was cancelled", "cancelled"
 	case poll.timedOut:
@@ -754,6 +770,8 @@ func (r *solutionRun) haltReason() string {
 		return "the call was cancelled."
 	case "unauthorised":
 		return "CLAOJ refused the sign-in, so every later submit would fail too."
+	case "held":
+		return "CLAOJ holds results back until your contest or mock exam ends, and every submission counts in it."
 	default:
 		return "the run stopped."
 	}
@@ -770,6 +788,9 @@ func (b solutionReport) summaryLine() string {
 	case outcomeWaiting:
 		if b.halt == "cancelled" {
 			return head + fmt.Sprintf(": submission %d — still waiting, the call was cancelled", b.id)
+		}
+		if b.halt == "held" {
+			return head + fmt.Sprintf(": submission %d — still waiting: %s", b.id, b.reason)
 		}
 		return head + fmt.Sprintf(": submission %d — still waiting after %s", b.id, b.limit)
 	case outcomeUnread:
