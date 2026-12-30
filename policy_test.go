@@ -41,6 +41,10 @@ func TestBlocked(t *testing.T) {
 		{"user groups put", "PUT", "/api/admin/user/5/groups", true},
 		{"user group delete", "DELETE", "/api/admin/user/5/groups/1", true},
 		{"user permissions", "PUT", "/api/admin/user/5/permissions", true},
+		{"organization role", "PUT", "/api/organization/5/role", true},
+		{"organization role template", "PUT", "/api/organization/{id}/role", true},
+		// Deleting without a DELETE, so without the preview.
+		{"dissolve organization", "POST", "/api/organization/5/dissolve", true},
 		// Things an assistant cannot use.
 		{"events", "GET", "/api/events", true},
 		{"metrics", "GET", "/metrics", true},
@@ -57,6 +61,9 @@ func TestBlocked(t *testing.T) {
 		{"read group members", "GET", "/api/admin/group/2/members", false},
 		{"read user groups", "GET", "/api/admin/user/5/groups", false},
 		{"read permissions", "GET", "/api/admin/permissions", false},
+		{"read what dissolving loses", "GET", "/api/organization/5/dissolve", false},
+		{"edit organization", "PATCH", "/api/organization/5", false},
+		{"invite to organization", "POST", "/api/organization/5/invitations", false},
 		{"patch user", "PATCH", "/api/admin/user/5", false},
 		{"ban user", "POST", "/api/admin/user/5/ban", false},
 		{"restrict user", "POST", "/api/admin/user/5/restrictions", false},

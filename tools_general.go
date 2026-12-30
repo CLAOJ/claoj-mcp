@@ -29,7 +29,7 @@ const (
 
 const (
 	serverName    = "claoj"
-	serverVersion = "0.5.0"
+	serverVersion = "0.5.1"
 	// maxResultBytes caps one text result. The cut notice fits inside it.
 	maxResultBytes = 50 << 10
 	// maxUploadBytes is the size of one local file a request may send.
