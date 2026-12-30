@@ -559,6 +559,29 @@ func TestCheckSolutionsStopsOnTimeoutAndKeepsTheIDs(t *testing.T) {
 	assert.Equal(t, 1, fixture.site.submits(), "nothing more is submitted after the timeout")
 }
 
+func TestCheckSolutionsStopsWhenTheResultIsHeld(t *testing.T) {
+	for heldFor, what := range map[string]string{"exam": "mock exam", "contest": "contest"} {
+		t.Run(heldFor, func(t *testing.T) {
+			fixture := newFixture(t, solutionRows())
+			fixture.site.pollAnswer = func(id uint, _ int) (int, string) {
+				return http.StatusOK, fmt.Sprintf(`{"id":%d,"status":"SB","result":null,"held":true,"held_for":%q,"test_cases":[]}`, id, heldFor)
+			}
+			first := fixture.solution(t, "first.go", "package main\n")
+			second := fixture.solution(t, "second.go", "package main\n")
+
+			text, isError := fixture.run(t, "A", []solutionInput{
+				{Path: first, Language: "GO", Expect: "AC"},
+				{Path: second, Language: "GO", Expect: "AC"},
+			})
+			require.False(t, isError)
+			assert.Contains(t, text, "submission 1 — still waiting: CLAOJ holds the result back until your "+what+" ends")
+			assert.Contains(t, text, "every submission counts in it")
+			assert.Equal(t, 1, fixture.site.polls(), "a held result is not waited for")
+			assert.Equal(t, 1, fixture.site.submits(), "nothing more is submitted")
+		})
+	}
+}
+
 func TestCheckSolutionsStopsWhenTheCallIsCancelled(t *testing.T) {
 	fixture := newFixture(t, solutionRows())
 	fixture.site.submissions = []fakeSubmission{
