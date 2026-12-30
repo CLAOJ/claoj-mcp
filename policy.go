@@ -23,8 +23,10 @@ var blockedRules = []blockedRule{
 	{segments: [][]string{{"api"}, {"admin"}, {"group", "groups"}}, writes: true},
 	{segments: [][]string{{"api"}, {"admin"}, {"user"}, nil, {"groups"}}, writes: true},
 	{segments: [][]string{{"api"}, {"admin"}, {"user"}, nil, {"permissions"}}, writes: true},
-	{segments: [][]string{{"api"}, {"events"}}}, // a socket an assistant cannot hold
-	{segments: [][]string{{"internal"}}},        // judge endpoints
+	{segments: [][]string{{"api"}, {"organization"}, nil, {"role"}}, writes: true},     // makes administrators
+	{segments: [][]string{{"api"}, {"organization"}, nil, {"dissolve"}}, writes: true}, // a deletion that is no DELETE
+	{segments: [][]string{{"api"}, {"events"}}},                                        // a socket an assistant cannot hold
+	{segments: [][]string{{"internal"}}},                                               // judge endpoints
 	{segments: [][]string{{"metrics"}}},
 }
 

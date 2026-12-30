@@ -106,7 +106,7 @@ name in `SHA256SUMS`.
 Windows, in PowerShell:
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.5.0_windows_amd64.exe).Hash
+(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.5.1_windows_amd64.exe).Hash
 ```
 
 Put that line next to the line for the same file in `SHA256SUMS`. PowerShell
@@ -133,7 +133,7 @@ it from, for example `C:\claoj-mcp\`.
 macOS and Linux: move it and make it runnable once:
 
 ```bash
-mv claoj-mcp_0.5.0_darwin_arm64 ~/bin/claoj-mcp
+mv claoj-mcp_0.5.1_darwin_arm64 ~/bin/claoj-mcp
 chmod +x ~/bin/claoj-mcp
 ```
 
@@ -655,6 +655,8 @@ Some actions are refused before anything is sent, in `read`, `change` and
 | `/api/admin/impersonate/*` | Becoming another user. |
 | `/api/admin/user/{id}/password`, `/security` | Changing another user's password or security. |
 | Group, permission and group-membership writes | Who is who. |
+| Writes to `/api/organization/{id}/role` | Making someone an administrator or deputy of an organization. |
+| `POST /api/organization/{id}/dissolve` | It hides an organization and erases it after 30 days, without the preview `delete` gives. |
 | `/api/events/*` | A socket an assistant cannot hold. |
 | `/internal/*`, `/metrics` | Judge and monitoring endpoints. |
 
