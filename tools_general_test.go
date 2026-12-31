@@ -75,6 +75,10 @@ paths:
           in: query
         - name: limit
           in: query
+  /api/admin/submissions/bulk-delete:
+    post:
+      operationId: adminSubmissionBulkDelete
+      summary: Delete many submissions at once
   /api/admin/user/{id}:
     patch:
       operationId: adminUserUpdate
@@ -380,6 +384,34 @@ func TestDeleteTwoSteps(t *testing.T) {
 	assert.True(t, isError)
 	assert.Contains(t, reused, "already used")
 	assert.Equal(t, 3, fake.count(), "the DELETE went once")
+}
+
+func TestBulkDeleteTwoSteps(t *testing.T) {
+	fake := &fakeCLAOJ{}
+	session, _ := connectTools(t, []byte(testDescription), fake.handler())
+	remove := map[string]any{"action": actionBulkDelete, "body": map[string]any{"ids": []int{7, 8}}}
+
+	text, isError := call(t, session, toolChange, remove)
+	assert.True(t, isError, "change does not run it")
+	assert.Contains(t, text, "which delete runs")
+
+	preview, isError := call(t, session, toolDelete, remove)
+	require.False(t, isError, preview)
+	assert.Contains(t, preview, `{"ids":[7,8]}`)
+	assert.Zero(t, fake.count(), "the first call sends nothing")
+	code := confirmCode(t, preview)
+
+	more := map[string]any{"action": actionBulkDelete, "body": map[string]any{"ids": []int{7, 8, 9}}, "confirm": code}
+	text, isError = call(t, session, toolDelete, more)
+	assert.True(t, isError, "a code is for the ids that were shown")
+	assert.Contains(t, text, "different request")
+	assert.Zero(t, fake.count())
+
+	preview, isError = call(t, session, toolDelete, remove)
+	require.False(t, isError, preview)
+	done, isError := call(t, session, toolDelete, arguments(remove, map[string]any{"confirm": confirmCode(t, preview)}))
+	require.False(t, isError, done)
+	assert.Equal(t, []string{"POST /api/admin/submissions/bulk-delete"}, fake.log())
 }
 
 func TestDeleteWithoutPreview(t *testing.T) {

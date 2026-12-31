@@ -106,7 +106,7 @@ name in `SHA256SUMS`.
 Windows, in PowerShell:
 
 ```powershell
-(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.5.1_windows_amd64.exe).Hash
+(Get-FileHash -Algorithm SHA256 .\claoj-mcp_0.5.2_windows_amd64.exe).Hash
 ```
 
 Put that line next to the line for the same file in `SHA256SUMS`. PowerShell
@@ -133,7 +133,7 @@ it from, for example `C:\claoj-mcp\`.
 macOS and Linux: move it and make it runnable once:
 
 ```bash
-mv claoj-mcp_0.5.1_darwin_arm64 ~/bin/claoj-mcp
+mv claoj-mcp_0.5.2_darwin_arm64 ~/bin/claoj-mcp
 chmod +x ~/bin/claoj-mcp
 ```
 
@@ -226,7 +226,7 @@ Your client decides which tools may run without asking you. Leave these four on
 **"ask"** (approve each call, read the preview, then allow it):
 
 - `change` — it sends a POST, PUT or PATCH.
-- `delete` — it sends a DELETE.
+- `delete` — it sends a DELETE, or deletes many submissions at once.
 - `upload_tests` — it deletes and re-uploads the tests.
 - `check_solutions` — it makes real submissions under your name.
 
@@ -249,7 +249,7 @@ The server has ten tools:
 | `describe_action` | Shows one action: method, path, permissions, parameters, body. | No |
 | `read` | Runs one GET action. Can save a file answer with `save_to`. | No |
 | `change` | Runs one POST, PUT or PATCH action. | Yes |
-| `delete` | Runs one DELETE, in two steps with a confirmation code. | Yes |
+| `delete` | Runs one DELETE, or `adminSubmissionBulkDelete`, in two steps with a confirmation code. | Yes |
 | `upload_tests` | Puts a problem's tests in place, with a preview and a backup. | Yes |
 | `check_solutions` | Submits your local solution files and compares the verdicts. | Yes |
 | `generate_tests` | Makes a test folder by running your own generator and solution **on your computer**. | Only new files in `CLAOJ_DIR` |
@@ -654,7 +654,7 @@ Some actions are refused before anything is sent, in `read`, `change` and
 | `/api/user/api-token` | The token itself — a script should not mint or revoke it. |
 | `/api/admin/impersonate/*` | Becoming another user. |
 | `/api/admin/user/{id}/password`, `/security` | Changing another user's password or security. |
-| Group, permission and group-membership writes | Who is who. |
+| Group, permission and group-membership writes, and `/api/admin/user/{id}/access` | Who is who. |
 | Writes to `/api/organization/{id}/role` | Making someone an administrator or deputy of an organization. |
 | `POST /api/organization/{id}/dissolve` | It hides an organization and erases it after 30 days, without the preview `delete` gives. |
 | `/api/events/*` | A socket an assistant cannot hold. |
@@ -663,6 +663,9 @@ Some actions are refused before anything is sent, in `read`, `change` and
 In a user write, the fields `is_staff`, `is_superuser` and `email` are refused.
 Those three are how an account takes over another one: staff and superuser grant
 power, and a changed e-mail allows a password reset.
+
+In a write to `/api/admin/organizations` or `/api/admin/organization/{id}`, the
+field `admins` is refused: it makes administrators of an organization.
 
 `change` also refuses the raw test-data actions `adminProblemDataChunk` and
 `adminProblemDataUpload`: a raw upload gives every case one point and leaves no

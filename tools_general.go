@@ -29,7 +29,7 @@ const (
 
 const (
 	serverName    = "claoj"
-	serverVersion = "0.5.1"
+	serverVersion = "0.5.2"
 	// maxResultBytes caps one text result. The cut notice fits inside it.
 	maxResultBytes = 50 << 10
 	// maxUploadBytes is the size of one local file a request may send.
@@ -121,7 +121,7 @@ func NewServer(app *App) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        toolDelete,
 		Title:       "Delete something on CLAOJ",
-		Description: "Run one DELETE action in two steps. The first call sends no DELETE: it shows what the API has at that path, when it has a GET there, and returns a one-time confirm code. Calling again with that code sends one DELETE. The code covers this exact request and lasts 10 minutes.",
+		Description: "Run one DELETE action, or adminSubmissionBulkDelete, in two steps. The first call deletes nothing: it shows what the API has at that path, when it has a GET there, and returns a one-time confirm code. Calling again with that code sends the request once. The code covers this exact request and lasts 10 minutes.",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: boolPtr(true)},
 	}, app.delete)
 
@@ -331,8 +331,14 @@ func writeBodies(answer *strings.Builder, bodies map[string]any) {
 	}
 }
 
+// actionBulkDelete is a POST that deletes submissions, so it runs like a DELETE.
+const actionBulkDelete = "adminSubmissionBulkDelete"
+
 // toolForAction names the general tool that runs one action.
 func toolForAction(action Action) string {
+	if action.ID == actionBulkDelete {
+		return toolDelete
+	}
 	switch action.Method {
 	case http.MethodGet:
 		return toolRead
@@ -569,9 +575,9 @@ func checkTestUpload(action Action, form map[string]any) error {
 	return nil
 }
 
-// delete runs a DELETE action in two steps.
+// delete runs a DELETE action, or the bulk delete, in two steps.
 type deleteInput struct {
-	Action     string            `json:"action" jsonschema:"the operationId of a DELETE action"`
+	Action     string            `json:"action" jsonschema:"the operationId of a DELETE action, or adminSubmissionBulkDelete"`
 	PathParams map[string]string `json:"path_params,omitempty" jsonschema:"the value of every {name} in the path"`
 	Query      map[string]any    `json:"query,omitempty" jsonschema:"query parameters: a string, a number, a boolean or a list of those"`
 	Body       any               `json:"body,omitempty" jsonschema:"the JSON request body"`
@@ -596,8 +602,15 @@ func (app *App) delete(ctx context.Context, req *mcp.CallToolRequest, in deleteI
 	if code == "" {
 		// The action and the code come before the preview, so a long preview is
 		// the only part the cut can reach.
-		preamble := fmt.Sprintf("%s %s is ready to run.\nRun delete again with confirm %q to send the DELETE. The code works once, for this exact request, and lasts %s.",
+		preamble := fmt.Sprintf("%s %s is ready to run.\nRun delete again with confirm %q to send it. The code works once, for this exact request, and lasts %s.",
 			request.action.Method, request.path, app.Confirm.Issue(fingerprint), confirmationLifetime)
+		if in.Body != nil {
+			body, err := json.Marshal(in.Body)
+			if err != nil {
+				return nil, nil, err
+			}
+			preamble += "\nIt sends: " + string(body)
+		}
 		return app.text(preamble + "\n" + app.preview(ctx, request.action, in.PathParams)), nil, nil
 	}
 	if err := app.Confirm.Use(code, fingerprint); err != nil {
@@ -671,7 +684,7 @@ func refuseBlockedFields(action Action, path string, body any, names []string) e
 }
 
 func blockedFieldError(action Action, field string) error {
-	return fmt.Errorf("%s sends the field %q, which is refused: staff, superuser and e-mail are how an account takes over another one, so they stay on the site", action.ID, field)
+	return fmt.Errorf("%s sends the field %q, which is refused: it gives power over an account or an organization, so it stays on the site", action.ID, field)
 }
 
 // queryValues turns one argument map into query values, checking the names the
