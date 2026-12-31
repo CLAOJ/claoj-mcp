@@ -91,6 +91,8 @@ func TestBlockedField(t *testing.T) {
 		{"IS_STAFF", map[string]any{"IS_STAFF": true}},
 		{"is_superuser", map[string]any{"is_superuser": 1}},
 		{"Email", map[string]any{"Email": "someone@example.com"}},
+		{"add_organization_admin", map[string]any{"add_organization_admin": []any{5}}},
+		{"remove_organization_admin", map[string]any{"remove_organization_admin": []any{5}}},
 		{"nested in an object", map[string]any{"profile": map[string]any{"is_staff": true}}},
 		{"nested in a list", map[string]any{"rows": []any{map[string]any{"is_superuser": true}}}},
 		{"nested twice", map[string]any{"rows": []any{map[string]any{"meta": map[string]any{"email": "a@b.c"}}}}},

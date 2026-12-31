@@ -665,7 +665,8 @@ Those three are how an account takes over another one: staff and superuser grant
 power, and a changed e-mail allows a password reset.
 
 In a write to `/api/admin/organizations` or `/api/admin/organization/{id}`, the
-field `admins` is refused: it makes administrators of an organization.
+field `admins` is refused: it makes administrators of an organization. So are
+`add_organization_admin` and `remove_organization_admin` in a user write.
 
 `change` also refuses the raw test-data actions `adminProblemDataChunk` and
 `adminProblemDataUpload`: a raw upload gives every case one point and leaves no

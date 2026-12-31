@@ -33,8 +33,8 @@ var blockedRules = []blockedRule{
 
 // blockedFields are the fields that turn a user write into a route to taking
 // over the account: staff, superuser and e-mail, since a changed e-mail allows
-// a password reset.
-var blockedFields = []string{"is_staff", "is_superuser", "email"}
+// a password reset. The last two make and unmake administrators of organizations.
+var blockedFields = []string{"is_staff", "is_superuser", "email", "add_organization_admin", "remove_organization_admin"}
 
 // blockedOrganizationFields are the fields of a staff write that make
 // administrators of an organization, which its own role route does not allow either.
