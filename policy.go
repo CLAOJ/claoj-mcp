@@ -23,6 +23,7 @@ var blockedRules = []blockedRule{
 	{segments: [][]string{{"api"}, {"admin"}, {"group", "groups"}}, writes: true},
 	{segments: [][]string{{"api"}, {"admin"}, {"user"}, nil, {"groups"}}, writes: true},
 	{segments: [][]string{{"api"}, {"admin"}, {"user"}, nil, {"permissions"}}, writes: true},
+	{segments: [][]string{{"api"}, {"admin"}, {"user"}, nil, {"access"}}, writes: true}, // groups, permissions and superuser in one save
 	{segments: [][]string{{"api"}, {"organization"}, nil, {"role"}}, writes: true},     // makes administrators
 	{segments: [][]string{{"api"}, {"organization"}, nil, {"dissolve"}}, writes: true}, // a deletion that is no DELETE
 	{segments: [][]string{{"api"}, {"events"}}},                                        // a socket an assistant cannot hold
@@ -32,13 +33,22 @@ var blockedRules = []blockedRule{
 
 // blockedFields are the fields that turn a user write into a route to taking
 // over the account: staff, superuser and e-mail, since a changed e-mail allows
-// a password reset.
-var blockedFields = []string{"is_staff", "is_superuser", "email"}
+// a password reset. The last two make and unmake administrators of organizations.
+var blockedFields = []string{"is_staff", "is_superuser", "email", "add_organization_admin", "remove_organization_admin"}
 
-// userWritePaths are the routes where a body can carry a user's own fields.
-var userWritePaths = [][][]string{
-	{{"api"}, {"admin"}, {"users"}},
-	{{"api"}, {"admin"}, {"user"}, nil},
+// blockedOrganizationFields are the fields of a staff write that make
+// administrators of an organization, which its own role route does not allow either.
+var blockedOrganizationFields = []string{"admins"}
+
+// fieldRules are the routes where a body can carry a refused field.
+var fieldRules = []struct {
+	segments [][]string
+	fields   []string
+}{
+	{[][]string{{"api"}, {"admin"}, {"users"}}, blockedFields},
+	{[][]string{{"api"}, {"admin"}, {"user"}, nil}, blockedFields},
+	{[][]string{{"api"}, {"admin"}, {"organizations"}}, blockedOrganizationFields},
+	{[][]string{{"api"}, {"admin"}, {"organization"}, nil}, blockedOrganizationFields},
 }
 
 type blockedRule struct {
@@ -60,16 +70,15 @@ func Blocked(method, path string) bool {
 	return false
 }
 
-// BlockedField names the field of a user write that is refused, or "" when the
-// body is fine. It applies to creating or editing a user: /api/admin/users and
-// /api/admin/user/{id} and anything below them. Names are compared with
+// BlockedField names the field of a write that is refused, or "" when the body
+// is fine. It applies to the routes of fieldRules and anything below them. Names are compared with
 // strings.EqualFold, because Go's JSON decoding ignores case on struct fields,
 // which also folds some non-ASCII letters.
 func BlockedField(path string, body any) string {
 	segments := normalizeSegments(path)
-	for _, rule := range userWritePaths {
-		if segmentsMatch(segments, rule) {
-			return blockedFieldIn(body)
+	for _, rule := range fieldRules {
+		if segmentsMatch(segments, rule.segments) {
+			return blockedFieldIn(body, rule.fields)
 		}
 	}
 	return ""
@@ -123,14 +132,14 @@ func normalizeSegments(path string) []string {
 
 // blockedFieldIn walks a decoded JSON body and names the first refused field.
 // Map keys are visited in sorted order, so one body always gives one answer.
-func blockedFieldIn(body any) string {
+func blockedFieldIn(body any, fields []string) string {
 	switch value := body.(type) {
 	case map[string]any:
 		for _, key := range sortedKeys(value) {
-			if isBlockedField(key) {
+			if isBlockedField(key, fields) {
 				return key
 			}
-			if found := blockedFieldIn(value[key]); found != "" {
+			if found := blockedFieldIn(value[key], fields); found != "" {
 				return found
 			}
 		}
@@ -141,16 +150,16 @@ func blockedFieldIn(body any) string {
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			if isBlockedField(key) {
+			if isBlockedField(key, fields) {
 				return key
 			}
-			if found := blockedFieldIn(value[key]); found != "" {
+			if found := blockedFieldIn(value[key], fields); found != "" {
 				return found
 			}
 		}
 	case []any:
 		for _, item := range value {
-			if found := blockedFieldIn(item); found != "" {
+			if found := blockedFieldIn(item, fields); found != "" {
 				return found
 			}
 		}
@@ -158,8 +167,8 @@ func blockedFieldIn(body any) string {
 	return ""
 }
 
-func isBlockedField(name string) bool {
-	for _, blocked := range blockedFields {
+func isBlockedField(name string, fields []string) bool {
+	for _, blocked := range fields {
 		if strings.EqualFold(name, blocked) {
 			return true
 		}

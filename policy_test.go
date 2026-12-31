@@ -41,6 +41,7 @@ func TestBlocked(t *testing.T) {
 		{"user groups put", "PUT", "/api/admin/user/5/groups", true},
 		{"user group delete", "DELETE", "/api/admin/user/5/groups/1", true},
 		{"user permissions", "PUT", "/api/admin/user/5/permissions", true},
+		{"user access", "PUT", "/api/admin/user/5/access", true},
 		{"organization role", "PUT", "/api/organization/5/role", true},
 		{"organization role template", "PUT", "/api/organization/{id}/role", true},
 		// Deleting without a DELETE, so without the preview.
@@ -90,6 +91,8 @@ func TestBlockedField(t *testing.T) {
 		{"IS_STAFF", map[string]any{"IS_STAFF": true}},
 		{"is_superuser", map[string]any{"is_superuser": 1}},
 		{"Email", map[string]any{"Email": "someone@example.com"}},
+		{"add_organization_admin", map[string]any{"add_organization_admin": []any{5}}},
+		{"remove_organization_admin", map[string]any{"remove_organization_admin": []any{5}}},
 		{"nested in an object", map[string]any{"profile": map[string]any{"is_staff": true}}},
 		{"nested in a list", map[string]any{"rows": []any{map[string]any{"is_superuser": true}}}},
 		{"nested twice", map[string]any{"rows": []any{map[string]any{"meta": map[string]any{"email": "a@b.c"}}}}},
@@ -100,6 +103,10 @@ func TestBlockedField(t *testing.T) {
 				assert.NotEmpty(t, BlockedField(path, body.body), "field %s on %s", body.name, path)
 			})
 		}
+	}
+
+	for _, path := range []string{"/api/admin/organizations", "/api/admin/organization/5", "/API/Admin/Organization/{id}/"} {
+		assert.Equal(t, "Admins", BlockedField(path, map[string]any{"name": "a", "Admins": []any{1}}), path)
 	}
 
 	t.Run("decoded json body", func(t *testing.T) {
@@ -120,6 +127,9 @@ func TestBlockedField(t *testing.T) {
 		{"email elsewhere", "/api/contests", map[string]any{"email": "a@b.c"}},
 		{"email on a problem", "/api/admin/problem/{code}", map[string]any{"is_staff": true}},
 		{"staff on another admin route", "/api/admin/judges", map[string]any{"is_superuser": true}},
+		{"admins of a user's own new organization", "/api/organizations", map[string]any{"admins": []any{1}}},
+		{"other organization fields", "/api/admin/organization/5", map[string]any{"name": "a", "email": "a@b.c"}},
+		{"admins on a user", "/api/admin/user/5", map[string]any{"admins": []any{1}}},
 		{"no body", "/api/admin/users", nil},
 		{"plain body", "/api/admin/users", map[string]any{"username": "bob"}},
 		{"scalar body", "/api/admin/user/5", "text"},
